@@ -1,9 +1,8 @@
 .env*
 *.db
+*.db-*
 __pycache__/
 .venv/
-
-*.db
-*.db-*
-.env
-__pycache__/
+.qa/
+playwright-report/
+test-results/
