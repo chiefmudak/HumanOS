@@ -3,6 +3,7 @@
 import http.client
 import json
 import os
+import secrets
 import tempfile
 import threading
 import unittest
@@ -19,7 +20,7 @@ from storage import Store
 
 
 ROOT = Path(__file__).resolve().parent
-PASSWORD = 'Local-QA-only-password!'
+PASSWORD = secrets.token_urlsafe(24)
 PG_TEST_URL = os.getenv('HUMANOS_TEST_DATABASE_URL')
 
 

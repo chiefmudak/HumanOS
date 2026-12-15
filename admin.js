@@ -17,33 +17,92 @@ function filters(id, options, placeholder = 'Поиск по таблице') {
 const noMatch = id => `<p class="empty" data-filter-empty="${id}" hidden>По вашему запросу ничего не найдено.</p>`;
 const panel = (title, content) => `<section class="panel"><div class="section-head"><h2>${esc(title)}</h2></div>${content}</section>`;
 
+const reportingZone = 'Europe/Kaliningrad';
+const reportDay = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: reportingZone, year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const chartDay = new Intl.DateTimeFormat('ru-RU', {timeZone: reportingZone, day: 'numeric', month: 'short'});
+
+function analyticsPeriod(data, days) {
+  const end = Date.parse(reportDay.format(new Date()) + 'T12:00:00Z');
+  const buckets = Array.from({length: days}, (_, index) => {
+    const day = new Date(end - (days - index - 1) * 86_400_000);
+    return {key: reportDay.format(day), label: chartDay.format(day), visits: 0};
+  });
+  const calendar = new Map(buckets.map(day => [day.key, day]));
+  for (const visit of data.visits) {
+    const day = calendar.get(reportDay.format(visit.start * 1000));
+    if (day) day.visits += 1;
+  }
+  const bonuses = {added: 0, spent: 0, credits: 0, debits: 0};
+  for (const item of data.ledger) {
+    if (!calendar.has(reportDay.format(item.at * 1000))) continue;
+    if (item.amount > 0) {
+      bonuses.added += item.amount;
+      bonuses.credits += 1;
+    } else if (item.amount < 0) {
+      bonuses.spent -= item.amount;
+      bonuses.debits += 1;
+    }
+  }
+  return {buckets, bonuses};
+}
+
+function visitChart(buckets) {
+  const total = buckets.reduce((sum, day) => sum + day.visits, 0);
+  if (!total) return '<p class="empty">В выбранный период посещений не было.</p>';
+  const max = Math.max(...buckets.map(day => day.visits));
+  return `<p class="quiet">Всего за период <strong>${n(total)}</strong></p>
+    <ul class="visit-chart" aria-label="Начатые визиты по дням">${buckets.map(day => `<li>
+      <time datetime="${day.key}">${day.label}</time>
+      <meter min="0" max="${max}" value="${day.visits}" aria-label="Визиты за ${day.label}"></meter>
+      <strong>${n(day.visits)}</strong></li>`).join('')}</ul>`;
+}
+
+function bonusChart(period) {
+  const {added, spent, credits, debits} = period;
+  if (!credits && !debits) return '<p class="empty">В выбранный период бонусных операций не было.</p>';
+  const max = Math.max(added, spent);
+  const rows = [
+    {label: 'Начислено', amount: added, count: credits, tone: 'credit'},
+    {label: 'Списано', amount: spent, count: debits, tone: 'debit'},
+  ];
+  return `<dl class="bonus-chart">${rows.map(row => `<div class="bonus-chart-row">
+    <dt>${row.label}<span class="quiet">Операций ${n(row.count)}</span></dt>
+    <dd><strong class="${row.tone}">${row.amount ? signedBonus(row.tone === 'credit' ? row.amount : -row.amount) : bonus(0)}</strong></dd>
+    <dd class="bonus-meter"><meter class="${row.tone}" min="0" max="${max}" value="${row.amount}" aria-label="${row.label} бонусов"></meter></dd>
+  </div>`).join('')}</dl>`;
+}
+
 function adminOverview(data) {
   const complete = data.visits.filter(visit => visit.finish !== null);
   const added = data.ledger.reduce((sum, item) => sum + Math.max(0, item.amount), 0);
   const spent = data.ledger.reduce((sum, item) => sum - Math.min(0, item.amount), 0);
   const seconds = complete.reduce((sum, visit) => sum + Math.max(0, visit.finish - visit.start), 0);
-  const lines = Array.from({length: 7}, (_, index) => {
-    const day = new Date();
-    day.setHours(0, 0, 0, 0);
-    day.setDate(day.getDate() - 6 + index);
-    const next = new Date(day);
-    next.setDate(next.getDate() + 1);
-    const count = data.visits.filter(visit => visit.start >= day.getTime() / 1000 && visit.start < next.getTime() / 1000).length;
-    return {day: day.toLocaleDateString('ru-RU', {weekday: 'short'}), count};
-  });
-  const max = Math.max(1, ...lines.map(item => item.count));
-  return `<div class="metric-grid">
+  const invited = data.invitations.length;
+  const converted = data.invitations.filter(item => item.visited === 1).length;
+  const period = analyticsPeriod(data, view.adminDays);
+  const conversion = invited ? `<div class="conversion">
+    <p>Первый визит завершили <strong>${n(converted)} из ${n(invited)}</strong> приглашённых</p>
+    <meter min="0" max="${invited}" value="${converted}" aria-label="Приглашённые с завершённым визитом"></meter></div>` :
+    '<p class="empty">Приглашений пока нет.</p>';
+  return `<div class="metric-grid analytics-kpis" aria-label="Показатели за всё время">
     ${metric('Посетители', n(data.guests.length))}${metric('Сейчас в центре', n(data.visits.length - complete.length))}
     ${metric('Завершено визитов', n(complete.length))}${metric('Время посещений', duration(seconds))}
-  </div><div class="metric-grid">
     ${metric('Начислено', bonus(added))}${metric('Списано', bonus(spent))}
-    ${metric('Реферальные визиты', n(data.invitations.filter(item => item.visited).length))}
+    ${metric('Приглашённые с визитом', n(converted))}
     ${metric('Повторные гости', n(data.guests.filter(item => item.completed >= 2).length))}
-  </div><div class="subgrid">
-    ${panel('Посещения за 7 дней', `<ul class="chart-list">${lines.map(item => `<li><span>${item.day}</span>
-      <progress max="${max}" value="${item.count}" aria-label="${item.day}"></progress><strong>${item.count}</strong></li>`).join('')}</ul>`)}
-    ${panel('Последние бонусные операции', ledgerTable(data.ledger.slice(0, 4), true))}
-  </div>`;
+  </div>
+  <div class="analytics-head"><h2>Динамика</h2><label>Период
+    <select id="analytics-period">
+      ${[7, 14].map(days => `<option value="${days}" ${view.adminDays === days ? 'selected' : ''}>${days} дней</option>`).join('')}
+    </select></label></div>
+  <div class="subgrid analytics-charts">
+    ${panel('Посещения по дням', visitChart(period.buckets))}
+    <div class="stack">${panel('Движение бонусов', bonusChart(period.bonuses))}
+      ${panel('Приглашения за всё время', conversion)}</div>
+  </div>
+  ${panel('Последние бонусные операции', ledgerTable(data.ledger.slice(0, 4), true))}`;
 }
 
 function adminPeople(data) {

@@ -20,12 +20,16 @@
   </header>
 
   <main class="shell">
-    <div id="status" role="status" aria-live="polite" hidden></div>
+    <div id="feedback" hidden>
+      <div id="status" role="status" aria-live="polite" aria-atomic="true"></div>
+      <button id="dismiss-feedback" class="button secondary small" type="button" data-do="dismiss-feedback"
+        aria-label="Закрыть уведомление" hidden>×</button>
+    </div>
     <div id="entry" class="entry" hidden>
       <section class="intro">
         <p class="eyebrow">Фиджитал-клуб «Янтарный»</p>
         <h1>Время в клубе.<br><em>Бонусы за визиты.</em></h1>
-        <p class="lede">Отметьте посещение, получите награду и оплатите услуги центра бонусами.</p>
+        <p class="lede">HumanOS — цифровая платформа лояльности и учёта посетителей ДС «Янтарный».</p>
         <div class="entry-demo">
           <button type="button" class="button primary" data-do="demo">Попробовать демо <span aria-hidden="true">↗</span></button>
           <p>2–3 минуты · без регистрации</p>
@@ -48,15 +52,17 @@
             <input id="auth-name" name="name" maxlength="100" placeholder="Например, Анна">
           </label>
           <label>Логин
-            <input name="login" required maxlength="60" placeholder="demo-anna" autocomplete="username" autocapitalize="off" spellcheck="false">
+            <input name="login" required maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false">
           </label>
           <label>Пароль
             <input id="auth-password" name="password" required type="password" maxlength="128" autocomplete="current-password">
           </label>
           <div id="registration-fields" hidden>
             <label>Код приглашения <span class="quiet">(если есть)</span>
-              <input id="invite" name="ref" maxlength="6" placeholder="6 символов" autocapitalize="characters" spellcheck="false">
+              <input id="invite" name="ref" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="6 символов"
+                autocapitalize="characters" spellcheck="false" aria-describedby="invite-note">
             </label>
+            <p class="invite-note" id="invite-note" hidden>Код подставлен из ссылки.</p>
             <div class="checks">
               <label><input id="auth-consent" name="consent" type="checkbox"><span>Даю <a href="/consent" target="_blank" rel="noopener">согласие на обработку данных</a>.</span></label>
               <label><input id="auth-terms" name="terms" type="checkbox"><span>Принимаю <a href="/terms" target="_blank" rel="noopener">пользовательское соглашение</a>.</span></label>

@@ -14,7 +14,7 @@ const date = value => value ? `<time datetime="${new Date(value * 1000).toISOStr
 const findGuest = id => view.data.guests.find(guest => guest.id === id);
 const guestName = id => esc(findGuest(id)?.name || `Гость №${id}`);
 
-const view = {data: null, busy: false, auth: 'login', memberTab: 'overview', adminTab: 'overview', guest: 0};
+const view = {data: null, busy: false, auth: 'login', memberTab: 'overview', adminTab: 'overview', adminDays: 7, guest: 0};
 const ROLES = {guest: 'Посетитель', staff: 'Сотрудник', admin: 'Администратор'};
 const demoSteps = [
   ['Личный кабинет Михаила', 'На карте видны QR-код, баланс и прогресс до следующей награды.', 'Перейти к приглашению'],
@@ -45,9 +45,17 @@ function metric(label, value) {
 
 function table(columns, rows, empty, id = '') {
   if (!rows.length) return `<p class="empty">${esc(empty)}</p>`;
-  return `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(columns.join(', '))}">
-    <table ${id ? `id="${id}"` : ''}><thead><tr>${columns.map(label => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(row => `<tr${row.tag ? ` data-tag="${esc(row.tag)}"` : ''}>${(row.cells || row).map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>
+  return `<div class="tablewrap" tabindex="0" role="region" aria-label="${esc(columns.filter(Boolean).join(', '))}">
+    <table role="table" ${id ? `id="${id}"` : ''}>
+      <thead role="rowgroup"><tr role="row">${columns.map(label =>
+        `<th role="columnheader" scope="col">${label ? esc(label) : '<span class="sr-only">Действия</span>'}</th>`
+      ).join('')}</tr></thead>
+      <tbody role="rowgroup">${rows.map(row => `<tr role="row"${row.tag ? ` data-tag="${esc(row.tag)}"` : ''}>${
+        (row.cells || row).map((cell, index) => columns[index]
+          ? `<td role="cell"><span class="cell-label" aria-hidden="true">${esc(columns[index])}</span><div class="cell-value">${cell}</div></td>`
+          : `<td role="cell" class="cell-action">${cell}</td>`).join('')
+      }</tr>`).join('')}</tbody>
+    </table>
   </div>`;
 }
 
@@ -59,16 +67,70 @@ function tabs(labels, selected, action, name) {
 
 function notify(message, type = '') {
   const status = $('status');
+  const feedback = $('feedback');
+  const reward = type === 'reward';
   status.textContent = message;
-  status.hidden = !message;
-  status.className = type;
+  status.className = reward ? 'success' : type;
+  $('dismiss-feedback').hidden = !reward;
+  feedback.classList.toggle('reward', reward);
+  feedback.hidden = !message;
   if (type === 'error' && !document.querySelector('dialog[open]') && status.getBoundingClientRect().bottom < 0) {
     status.scrollIntoView({block: 'nearest'});
   }
 }
 
+function signedBonus(amount) {
+  return `${amount < 0 ? '−' : '+'}${bonus(Math.abs(amount))}`;
+}
+
+function bonusFeedback(action, payload, previous, current) {
+  if (!previous) return '';
+  const leads = {
+    finish: 'Визит завершён.', pay: 'Оплата подтверждена.', adjust: 'Баланс скорректирован.',
+    'review-decision': 'Отзыв проверен.',
+  };
+  let lead = leads[action] || '';
+  if (action === 'demo-next') {
+    lead = {4: 'Визит Максима завершён.', 6: 'Анна накопила 10 часов.', 8: 'Оплата подтверждена.'}[payload.step];
+    if (!lead || current.demo.step !== payload.step + 1 || previous.demo?.step !== payload.step) return '';
+    const before = new Map(previous.demo.people.map(person => [person.id, person.balance]));
+    const changes = current.demo.people.map(person => [person, person.balance - (before.get(person.id) ?? 0)])
+      .filter(([, amount]) => amount !== 0);
+    return changes.length ? `${lead} ${describeBonusChanges(changes)}` : '';
+  }
+
+  const sameGuest = action === 'state' && current.session.role === 'guest' && previous.session.role === 'guest' &&
+    previous.session.guest === current.session.guest && previous.session.demo === current.session.demo;
+  if (!lead && !sameGuest) return '';
+  const known = new Set(previous.ledger.map(item => item.id));
+  const matches = {
+    finish: item => item.event === payload.visit,
+    pay: item => item.id === `pay:${payload.key}`,
+    adjust: item => item.id.startsWith('adjust:') && item.guest === Number(payload.guest),
+    'review-decision': item => item.id === `review:${payload.guest}`,
+    state: () => true,
+  };
+  const people = new Map(current.guests.map(person => [person.id, person]));
+  const totals = new Map();
+  for (const item of current.ledger) {
+    if (!item.amount || known.has(item.id) || !people.has(item.guest) || !matches[action](item)) continue;
+    const key = `${item.guest}:${Math.sign(item.amount)}`;
+    const total = totals.get(key) || [people.get(item.guest), 0];
+    total[1] += item.amount;
+    totals.set(key, total);
+  }
+  return totals.size ? [lead, describeBonusChanges([...totals.values()])].filter(Boolean).join(' ') : '';
+}
+
+function describeBonusChanges(changes) {
+  return changes.map(([person, amount]) =>
+    `${person.name} · ${amount > 0 ? 'начислено' : 'списано'} ${signedBonus(amount)} · баланс ${bonus(person.balance)}.`
+  ).join(' ');
+}
+
 async function api(action, payload = {}, {silent = false} = {}) {
   if (view.busy) return null;
+  const previous = view.data;
   view.busy = true;
   const trigger = document.activeElement;
   if (trigger instanceof HTMLButtonElement) trigger.disabled = true;
@@ -98,8 +160,10 @@ async function api(action, payload = {}, {silent = false} = {}) {
     }
     if (['login', 'register', 'demo', 'demo-reset'].includes(action)) {
       view.adminTab = 'overview';
+      view.adminDays = 7;
       view.memberTab = 'overview';
       view.guest = 0;
+      if (action === 'demo-reset' && $('guide-tools')) $('guide-tools').open = false;
       $('auth-password').value = '';
     }
     if (action === 'demo-next') {
@@ -119,7 +183,9 @@ async function api(action, payload = {}, {silent = false} = {}) {
       request: 'Заявка отправлена сотруднику.', pay: 'Оплата подтверждена.',
       review: 'Отзыв отправлен на проверку.', 'demo-reset': 'Создана новая демонстрационная сессия.',
     };
-    notify(silent || ['demo-next', 'demo', 'role'].includes(action) ? '' : messages[action] || 'Изменения сохранены.',
+    const reward = bonusFeedback(action, payload, previous, data);
+    if (reward) notify(reward, 'reward');
+    else notify(silent || ['demo-next', 'demo', 'role'].includes(action) ? '' : messages[action] || 'Изменения сохранены.',
       'success');
     if (action === 'demo-next') {
       if (data.demo.step === demoSteps.length) {
@@ -149,7 +215,9 @@ function openEntry() {
   $('entry').hidden = false;
   $('workspace').hidden = true;
   $('logout').hidden = true;
-  $('auth-password').value = '';
+  $('auth-form').reset();
+  $('invite-note').hidden = true;
+  authTab('login');
   $('top-note').textContent = 'ДС «Янтарный» · конкурсный стенд';
 }
 
@@ -169,41 +237,53 @@ function authTab(mode) {
   notify('');
 }
 
-function guide(data) {
+function guide(data, toolsOpen) {
   const {step, people} = data.demo;
   const done = step === demoSteps.length;
   const [title, body, next] = done ? [
-    'Все этапы пройдены', 'Проверьте начисление и списание в журнале. Для нового показа создайте отдельную демосессию.',
+    'Все этапы пройдены', 'Начисления и оплата видны в журнале.',
   ] : demoSteps[step];
   return `<div class="demo-guide">
     <div class="guide-top"><p class="eyebrow">Демо для жюри</p><span class="chip active">${done ? '10 из 10 выполнено' : `Шаг ${step + 1} из 10`}</span></div>
-    <div class="guide-body"><h2>${title}</h2><p class="quiet">${body}</p></div>
     <progress max="10" value="${step}" aria-label="Выполнено шагов"></progress>
-    <div class="metric-grid" aria-label="Балансы участников">${people.map(person => metric(person.name, bonus(person.balance))).join('')}</div>
-    <div class="actions">
-      ${done ? '' : button(next + ' →', 'demo-next', {step}, 'primary')}
-      ${button(done ? 'Пройти заново' : 'Начать заново', 'demo-reset')}
+    <div class="guide-step">
+      <div><h2>${title}</h2><p class="quiet">${body}</p></div>
+      ${done ? button('Пройти заново', 'demo-reset', {}, 'secondary small') :
+        button(next + ' →', 'demo-next', {step}, 'primary small')}
     </div>
-    <div class="actions" aria-label="Демонстрационные роли">
-      ${Object.entries(ROLES).map(([role, label]) => button(label, 'role', {role}, role === data.session.role ? 'primary small' : 'secondary small')).join('')}
-      ${data.session.role === 'guest' ? `<label>Показать кабинет
-        <select id="demo-person" aria-label="Демонстрационный посетитель">
-        ${people.map(person => `<option value="${person.id}" ${person.id === data.session.guest ? 'selected' : ''}>${esc(person.name)}</option>`).join('')}
-        </select></label>` : ''}
+    <div class="guide-footer">
+      <dl class="guide-balances" aria-label="Балансы участников">${people.map(person =>
+        `<div><dt>${esc(person.name)}</dt><dd>${bonus(person.balance)}</dd></div>`).join('')}</dl>
+      <details class="guide-tools" id="guide-tools" ${toolsOpen ? 'open' : ''}>
+        <summary>Роли и перезапуск</summary>
+        <div class="guide-roles" role="group" aria-label="Демонстрационные роли">
+          ${Object.entries(ROLES).map(([role, label]) =>
+            `<button type="button" class="button secondary small" data-do="role" data-role="${role}"
+              aria-pressed="${role === data.session.role}">${esc(label)}</button>`).join('')}
+          ${data.session.role === 'guest' ? `<label for="demo-person">Кабинет посетителя
+            <select id="demo-person">
+              ${people.map(person => `<option value="${person.id}" ${person.id === data.session.guest ? 'selected' : ''}>${esc(person.name)}</option>`).join('')}
+            </select></label>` : ''}
+          ${done ? '' : button('Начать заново', 'demo-reset', {}, 'secondary small')}
+        </div>
+      </details>
     </div>
   </div>`;
 }
 
 function render() {
   const data = view.data;
+  const draft = $('view').querySelector('[data-form="review"] textarea')?.value;
   $('entry').hidden = true;
   $('workspace').hidden = false;
   $('logout').hidden = false;
   $('top-note').textContent = (data.session.demo ? 'Демо · ' : '') + ROLES[data.session.role];
   $('guide').hidden = !data.session.demo;
-  $('guide').innerHTML = data.session.demo ? guide(data) : '';
+  $('guide').innerHTML = data.session.demo ? guide(data, $('guide-tools')?.open) : '';
   $('view').innerHTML = data.session.role === 'admin' ? adminPage(data) :
     data.session.role === 'staff' ? staffPage(data) : memberPage(data);
+  const review = $('view').querySelector('[data-form="review"] textarea');
+  if (review && draft !== undefined) review.value = draft;
 }
 
 function visitTable(visits, includeGuest = false, filterId = '') {
@@ -220,7 +300,7 @@ function ledgerTable(ledger, includeGuest = false, filterId = '') {
     ledger.map(item => ({
       tag: item.amount < 0 ? 'debit' : 'credit',
       cells: [date(item.at), ...(includeGuest ? [guestName(item.guest)] : []),
-        `<strong class="${item.amount < 0 ? 'debit' : 'credit'}">${item.amount > 0 ? '+' : ''}${bonus(item.amount)}</strong>`,
+        `<strong class="${item.amount < 0 ? 'debit' : item.amount > 0 ? 'credit' : ''}">${item.amount ? signedBonus(item.amount) : bonus(0)}</strong>`,
         esc(item.reason), `<code>${esc(item.event)}</code>`],
     })), 'Бонусных операций пока нет.', filterId);
 }
@@ -259,8 +339,21 @@ function memberPage(data) {
     </section>`;
     const referral = `<section class="panel stack"><div><h2>Пригласить друга</h2>
       <p class="quiet">После первого завершённого визита вы получите ${bonus(rules.referral)}, друг получит ${bonus(rules.welcome)}.</p></div>
-      <div class="actions"><strong><code>${esc(member.code)}</code></strong> ${button('Копировать код', 'copy-code')}
-      ${session.demo ? '' : button('Копировать ссылку', 'copy-link')}</div>
+      <div class="referral-share">
+        <div class="referral-field"><label for="referral-code">Ваш реферальный код</label>
+          <div class="referral-control">
+            <input id="referral-code" class="referral-code" type="text" value="${esc(member.code)}" readonly>
+            ${button('Копировать код', 'copy-code')}
+          </div>
+        </div>
+        ${session.demo ? '<p class="quiet referral-demo-note">Код действует в этой демосессии.</p>' : `
+          <div class="referral-field"><label for="referral-link">Реферальная ссылка</label>
+            <div class="referral-control">
+              <input id="referral-link" class="referral-link" type="text" value="${esc(referralUrl(member.code))}" readonly>
+              ${button('Копировать ссылку', 'copy-link')}
+            </div>
+          </div>`}
+      </div>
       <div class="metric-grid">${metric('Приглашено', n(data.invitations.length))}
       ${metric('Посетили', n(data.invitations.filter(item => item.visited).length))}
       ${metric('Получено', bonus(data.referral_earned))}</div>
@@ -287,12 +380,17 @@ function memberPage(data) {
     const review = data.reviews[0];
     const reviewStates = {pending: 'На проверке', approved: 'Одобрен', rejected: 'Отклонён'};
     const updates = [
-      ...data.ledger.map(item => ({at: item.at, title: item.reason, line: `${item.amount > 0 ? '+' : ''}${bonus(item.amount)}`})),
+      ...data.ledger.filter(item => item.amount !== 0).map(item => ({at: item.at, amount: item.amount,
+        title: item.amount > 0 ? 'Начислены бонусы' : 'Списаны бонусы', line: item.reason})),
       ...data.notices.map(item => ({at: item.at, title: 'Объявление клуба', line: item.body})),
       ...(review ? [{at: review.decided_at || review.submitted_at, title: 'Отзыв', line: reviewStates[review.status]}] : []),
     ].sort((a, b) => (b.at || 0) - (a.at || 0));
-    content = `<section class="panel"><h2>Уведомления</h2>${updates.map(item => `<div class="row"><div><strong>${esc(item.title)}</strong>
-      <p class="quiet">${esc(item.line)}</p></div>${date(item.at)}</div>`).join('') || '<p class="empty">Новых событий пока нет.</p>'}</section>
+    content = `<section class="panel"><div class="section-head"><h2>Уведомления</h2>
+      ${button('Обновить', 'refresh-member', {}, 'secondary small')}</div>
+      ${updates.length ? `<ul class="notification-list">${updates.map(item => `<li class="notification">
+        <div><strong>${esc(item.title)}</strong><p class="quiet">${esc(item.line)}</p></div>
+        <div class="notification-meta">${item.amount ? `<strong class="${item.amount > 0 ? 'credit' : 'debit'}">${signedBonus(item.amount)}</strong>` : ''}${date(item.at)}</div>
+      </li>`).join('')}</ul>` : '<p class="empty">Новых событий пока нет.</p>'}</section>
       <section class="panel stack"><h2>Отзыв о визите</h2><p class="quiet">${bonus(rules.review_reward)} однократно после проверки.</p>
       ${review ? `<p><strong>${reviewStates[review.status]}</strong> ${esc(review.decision)}</p>` :
         '<form class="stack" data-form="review"><label>Ваш отзыв <textarea name="body" minlength="10" maxlength="1500" required></textarea></label><div><button class="button primary" type="submit">Отправить на проверку</button></div></form>'}
@@ -329,19 +427,30 @@ function staffPage(data) {
        <label class="spaced">Найти по имени или номеру <input type="search" data-filter="staff-roster"></label>${roster}</section>${detail}</div>`;
 }
 
+function referralUrl(code) {
+  const url = new URL('/', location.origin);
+  url.searchParams.set('ref', code);
+  return url.href;
+}
+
 async function copyCode(link) {
-  const value = link ? new URL('/?ref=' + encodeURIComponent(view.data.member.code), location.origin).href : view.data.member.code;
+  const field = $(link ? 'referral-link' : 'referral-code');
   try {
-    await navigator.clipboard.writeText(value);
+    await navigator.clipboard.writeText(field.value);
     notify(link ? 'Ссылка скопирована.' : 'Код скопирован.', 'success');
   } catch {
-    const field = document.createElement('input');
-    field.value = value;
-    field.readOnly = true;
-    field.setAttribute('aria-label', 'Скопируйте значение');
-    notify('Выделите и скопируйте значение.');
-    $('status').append(field);
+    field.focus();
     field.select();
+    notify('Значение выделено. Скопируйте его вручную.');
+  }
+}
+
+async function refreshDashboard(message) {
+  notify('Обновляем данные…');
+  const updated = await api('state', {}, {silent: true});
+  if (!updated && view.data) {
+    render();
+    notify(message, 'error');
   }
 }
 
@@ -441,7 +550,8 @@ function filterTable(id) {
   if (!target) return;
   let visible = 0;
   target.querySelectorAll('tbody tr').forEach(row => {
-    row.hidden = !(row.textContent.toLocaleLowerCase('ru').includes(keyword) && (!tag || row.dataset.tag === tag));
+    const cells = [...row.querySelectorAll('.cell-value')].map(cell => cell.textContent).join(' ');
+    row.hidden = !(cells.toLocaleLowerCase('ru').includes(keyword) && (!tag || row.dataset.tag === tag));
     if (!row.hidden) visible += 1;
   });
   const result = target.parentElement.nextElementSibling;
@@ -450,10 +560,16 @@ function filterTable(id) {
 
 document.addEventListener('input', event => {
   if (event.target.dataset.filter) filterTable(event.target.dataset.filter);
+  if (event.target.id === 'invite') $('invite-note').hidden = true;
 });
 document.addEventListener('change', event => {
   if (event.target.dataset.tagFilter) filterTable(event.target.dataset.tagFilter);
   if (event.target.id === 'demo-person') api('role', {role: 'guest', guest: Number(event.target.value)});
+  if (event.target.id === 'analytics-period') {
+    view.adminDays = Number(event.target.value);
+    render();
+    $('analytics-period').focus();
+  }
 });
 
 document.addEventListener('click', async event => {
@@ -461,6 +577,15 @@ document.addEventListener('click', async event => {
   if (!trigger || view.busy) return;
   const {do: action, role, step, key, visit, guest, enabled, login} = trigger.dataset;
   if (action === 'auth-tab') authTab(trigger.dataset.view);
+  if (action === 'dismiss-feedback') {
+    notify('');
+    const target = $('guide').querySelector('[data-do="demo-next"], [data-do="demo-reset"]') ||
+      $('view').querySelector('h1');
+    if (target) {
+      if (target.tagName === 'H1') target.tabIndex = -1;
+      target.focus({preventScroll: true});
+    }
+  }
   if (action === 'demo' || action === 'logout') api(action);
   if (action === 'demo-reset' && await confirmAction('Начать демо заново?', 'Будет создана новая изолированная сессия.')) api(action);
   if (action === 'demo-next') api(action, {step: Number(step)});
@@ -468,8 +593,22 @@ document.addEventListener('click', async event => {
   if (action === 'copy-code' || action === 'copy-link') copyCode(action === 'copy-link');
   if (action === 'open-scan') openScanner();
   if (action === 'close-scan') closeScanner();
-  if (action === 'member-tab') { view.memberTab = trigger.dataset.view; render(); document.querySelector('.tabs [aria-pressed=true]')?.focus(); }
-  if (action === 'admin-tab') { view.adminTab = trigger.dataset.view; render(); document.querySelector('.tabs [aria-pressed=true]')?.focus(); }
+  if (action === 'member-tab') {
+    view.memberTab = trigger.dataset.view;
+    if (view.memberTab === 'inbox') await refreshDashboard('Не удалось обновить уведомления.');
+    else render();
+    $('view').querySelector('.tabs [aria-pressed=true]')?.focus();
+  }
+  if (action === 'refresh-member') {
+    await refreshDashboard('Не удалось обновить уведомления.');
+    $('view').querySelector('[data-do="refresh-member"]')?.focus();
+  }
+  if (action === 'admin-tab') {
+    view.adminTab = trigger.dataset.view;
+    if (view.adminTab === 'overview') await refreshDashboard('Не удалось обновить аналитику.');
+    else render();
+    $('view').querySelector('.tabs [aria-pressed=true]')?.focus();
+  }
   if (action === 'select-guest') { view.guest = Number(guest); render(); }
   if (action === 'start') api(action, {guest: Number(guest)});
   if (action === 'finish' || action === 'finish-hour') api('finish', {visit, hour: action === 'finish-hour'});
@@ -520,11 +659,12 @@ document.addEventListener('submit', async event => {
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const invite = new URLSearchParams(location.search).get('ref');
+  const invite = new URLSearchParams(location.search).get('ref')?.trim();
   if (invite && /^[0-9A-Za-z]{6}$/.test(invite)) {
     openEntry();
     authTab('register');
     $('invite').value = invite.toUpperCase();
+    $('invite-note').hidden = false;
     return;
   }
   notify('Загружаем HumanOS…');
