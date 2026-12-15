@@ -358,7 +358,7 @@ class Flows:
     def test_rate_limit(self):
         client = Client(self.server)
         payload = {'login': 'demo-unknown-' + unique(), 'password': 'incorrect'}
-        for _ in range(12):
+        for _ in range(5):
             self.assertEqual(client.post('login', payload)[0], 401)
         self.assertEqual(client.post('login', payload)[0], 429)
 

@@ -2,6 +2,7 @@
 
 import hashlib
 import time
+from threading import BoundedSemaphore
 
 from demo_cleanup import retire_demos
 import hmac
@@ -14,7 +15,6 @@ import secrets
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from dashboard import dashboard
 from loyalty import (
@@ -52,6 +52,7 @@ ACTIONS = {
     'demo-next': guided_step,
 }
 ROUTES = {*ACTIONS, *ADMIN_ACTIONS, 'state', 'login', 'register', 'logout', 'demo', 'demo-reset', 'scan'}
+RATE_SECONDS = 900
 TOKEN_FORMAT = re.compile(r'[A-Za-z0-9_-]{43}')
 
 
@@ -106,9 +107,11 @@ def load_actor(c, digest, *, lock=True):
 class Application(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, store, *, external_url='', passwords=None):
+    def __init__(self, address, store, *, external_url='', passwords=None, trusted_proxies=()):
+        self.workers = BoundedSemaphore(24)
         self.store = store
         self.external_url = external_url.rstrip('/')
+        self.trusted_proxies = tuple(ipaddress.ip_network(network) for network in trusted_proxies)
         self.secure = store.cloud or self.external_url.startswith('https://')
         self.cookie = '__Host-humanos' if self.secure else 'humanos'
         self.store.migrate()
@@ -122,6 +125,22 @@ class Application(ThreadingHTTPServer):
         self.next_cleanup = time.monotonic() + 60
         super().__init__(address, Handler)
 
+    def process_request(self, request, address):
+        if not self.workers.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.workers.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.workers.release()
+
     def service_actions(self):
         if time.monotonic() < self.next_cleanup:
             return
@@ -132,7 +151,7 @@ class Application(ThreadingHTTPServer):
             LOG.error('Demo cleanup failed (%s)', type(exc).__name__)
 
     def limit(self, scopes):
-        duration = 900
+        duration = RATE_SECONDS
         bucket = timestamp() // duration
         allowed = True
         with self.store.transaction(write=True) as c:
@@ -147,22 +166,51 @@ class Application(ThreadingHTTPServer):
                     allowed = False
             if secrets.randbelow(32) == 0:
                 c.execute('DELETE FROM rate_windows WHERE bucket<?', (bucket - 8,))
+                c.execute('DELETE FROM login_failures WHERE expires<=?', (timestamp(),))
         if not allowed:
-            raise Problem('Слишком много попыток. Повторите через несколько минут.', 429)
+            raise RateExceeded(duration - timestamp() % duration)
+
+    def login(self, payload, digest):
+        login = login_name(payload.get('login'), strict=False)
+        key = hmac.new(self.rate_secret, ('login:' + login).encode(), hashlib.sha256).hexdigest()
+        with self.store.transaction(write=True) as c:
+            c.lock('humanos:login:' + key)
+            now = timestamp()
+            failure = c.execute(
+                'SELECT expires,hits FROM login_failures WHERE scope=? AND expires>?', (key, now)
+            ).fetchone()
+            if failure and failure['hits'] >= 5:
+                raise RateExceeded(failure['expires'] - now)
+            c.lock('humanos:club')
+            try:
+                actor = authenticate(c, login, payload.get('password'))
+            except Problem as exc:
+                if exc.status != 401:
+                    raise
+                error = exc
+                c.execute("""
+                    INSERT INTO login_failures(scope,expires,hits) VALUES (?,?,?)
+                    ON CONFLICT(scope) DO UPDATE SET expires=excluded.expires,hits=excluded.hits
+                """, (key, failure['expires'] if failure else now + RATE_SECONDS,
+                      failure['hits'] + 1 if failure else 1))
+            else:
+                revoke(c, digest)
+                token = new_session(c, actor)
+                return dashboard(c, actor), token
+        LOG.info('Authentication rejected')
+        raise error
 
     def run_action(self, action, payload, digest):
         with self.store.transaction(write=True) as c:
             token = None
-            if action in ('login', 'register'):
+            if action == 'register':
+                if payload.keys() - {'login', 'password', 'name', 'ref', 'consent', 'terms', 'rules'}:
+                    raise Problem('Регистрация содержит неизвестные поля.')
                 c.lock('humanos:club')
-                if action == 'register':
-                    previous = load_actor(c, digest, lock=False)
-                    requester = previous.guest if previous and not previous.demo and previous.role == 'guest' else None
-                    guest = register(c, 'club', payload, requester=requester)
-                    actor = Actor('club', 'guest', guest, login=login_name(payload.get('login')))
-                else:
-                    actor = authenticate(c, login_name(payload.get('login'), strict=False), payload.get('password'))
-                # Revoke the old session before issuing the new identity.
+                previous = load_actor(c, digest, lock=False)
+                requester = previous.guest if previous and not previous.demo and previous.role == 'guest' else None
+                guest = register(c, 'club', payload, requester=requester)
+                actor = Actor('club', 'guest', guest, login=login_name(payload.get('login')))
                 revoke(c, digest)
                 token = new_session(c, actor)
             elif action == 'logout':
@@ -193,6 +241,12 @@ class Application(ThreadingHTTPServer):
                 elif action == 'scan':
                     return {'guest': card_guest(c, actor, payload.get('card'))}, None
             return dashboard(c, actor), token
+
+
+class RateExceeded(Problem):
+    def __init__(self, retry_after):
+        super().__init__('Слишком много попыток. Повторите через несколько минут.', 429)
+        self.retry_after = max(1, retry_after)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -230,7 +284,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != 'HEAD':
             try:
                 self.wfile.write(content)
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
 
     def json_reply(self, status, data, **kwargs):
@@ -246,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
         return ''
 
     def do_GET(self):
-        path = urlsplit(self.path).path
+        path = self.path.partition('?')[0]
         if path == '/health':
             try:
                 with self.server.store.transaction(health=True) as c:
@@ -292,8 +346,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('X-HumanOS-Request') != '1' or self.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site'):
             raise Problem('Запрос отклонён.', 403)
         origin = self.headers.get('Origin')
-        expected = self.server.external_url or (('https://' if self.server.secure else 'http://') +
-                                                self.headers.get('Host', ''))
+        expected = self.server.external_url
+        if not expected:
+            host = self.headers.get('Host', '').lower()
+            port = self.server.server_port
+            if host not in {f'127.0.0.1:{port}', f'localhost:{port}', f'[::1]:{port}'}:
+                raise Problem('Запрос отклонён.', 403)
+            expected = ('https://' if self.server.secure else 'http://') + host
         if origin and origin != expected:
             raise Problem('Запрос отклонён.', 403)
         if self.headers.get('Content-Type', '').split(';', 1)[0].strip().lower() != 'application/json':
@@ -312,38 +371,43 @@ class Handler(BaseHTTPRequestHandler):
         return payload
 
     def client_ip(self):
-        if self.server.store.cloud:
-            forwarded = self.headers.get('X-Forwarded-For', '').rsplit(',', 1)[-1].strip()
-            try:
-                return str(ipaddress.ip_address(forwarded))
-            except ValueError:
-                pass
-        return self.client_address[0]
+        peer = ipaddress.ip_address(self.client_address[0])
+        if any(peer in network for network in self.server.trusted_proxies):
+            forwarded = self.headers.get_all('X-Forwarded-For', [])
+            if len(forwarded) == 1:
+                try:
+                    return str(ipaddress.ip_address(forwarded[0].rsplit(',', 1)[-1].strip()))
+                except ValueError:
+                    pass
+        return str(peer)
 
     def do_POST(self):
         try:
-            path = urlsplit(self.path).path
+            path = self.path.partition('?')[0]
             action = path.removeprefix('/api/')
             if path != f'/api/{action}' or action not in ROUTES:
                 raise Problem('Операция не найдена.', 404)
             payload = self.request_payload()
             ip = self.client_ip()
+            digest = self.session_digest()
             if action in ('login', 'register'):
-                scopes = [(f'{action}:ip:{ip}', 80 if action == 'login' else 24)]
-                if action == 'login':
-                    try:
-                        login = login_name(payload.get('login'), strict=False)
-                    except Problem:
-                        login = ''
-                    if login:
-                        scopes.append((f'login:account:{login}', 12))
-                self.server.limit(scopes)
+                self.server.limit([(f'{action}:ip:{ip}', 30 if action == 'login' else 24)])
             elif action in ('demo', 'demo-reset'):
                 self.server.limit([(f'demo:ip:{ip}', 50)])
-            body, cookie = self.server.run_action(action, payload, self.session_digest())
+            elif action == 'scan' and digest:
+                self.server.limit([(f'scan:{digest}', 180)])
+            if action == 'login':
+                body, cookie = self.server.login(payload, digest)
+            else:
+                body, cookie = self.server.run_action(action, payload, digest)
             self.json_reply(200, body, cookie=cookie)
+        except RateExceeded as exc:
+            LOG.info('Request rate limit reached')
+            self.json_reply(429, {'error': str(exc)}, headers={'Retry-After': str(exc.retry_after)})
         except Problem as exc:
-            self.json_reply(exc.status, {'error': str(exc)}, headers={'Retry-After': '900'} if exc.status == 429 else None)
+            if exc.status in (401, 403):
+                LOG.info('Request authorization denied (%d)', exc.status)
+            self.json_reply(exc.status, {'error': str(exc)})
         except (TimeoutError, ConnectionError):
             self.json_reply(408, {'error': 'Не удалось прочитать запрос.'})
         except Exception as exc:
@@ -358,6 +422,7 @@ def main():
         app = Application(
             ('0.0.0.0', int(os.getenv('PORT', '8000'))), Store.from_env(),
             external_url=os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL', ''),
+            trusted_proxies=os.getenv('TRUSTED_PROXY_CIDRS', '').split(),
             passwords={name: os.getenv(name.upper() + '_PASSWORD') for name in ('staff', 'admin')},
         )
     except Exception as exc:

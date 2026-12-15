@@ -266,6 +266,8 @@ def finish_visit(c, actor, visit_id, *, demo_hour=False):
 
 def request_payment(c, actor, payload):
     actor.require('guest')
+    if payload.keys() - {'key', 'service', 'amount'}:
+        raise Problem('Заявка на оплату содержит неизвестные поля.')
     s, g = actor.workspace, actor.guest
     key = key_field(payload.get('key'))
     sku = text_field(payload.get('service'), 25, 'Выберите услугу.')

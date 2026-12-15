@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS admin_audit (
 CREATE TABLE IF NOT EXISTS rate_windows (
     scope TEXT, bucket BIGINT, hits INTEGER NOT NULL, PRIMARY KEY (scope,bucket)
 );
+CREATE TABLE IF NOT EXISTS login_failures (
+    scope TEXT PRIMARY KEY, expires BIGINT NOT NULL, hits INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS login_failures_by_expiry ON login_failures(expires);
 CREATE TABLE IF NOT EXISTS demo_journey (
     s TEXT PRIMARY KEY REFERENCES sessions(s), step INTEGER NOT NULL CHECK (step BETWEEN 0 AND 10)
 );
@@ -263,6 +267,8 @@ def ensure_identity_codes(c, workspace, guest):
 
 
 def create_unique_code(c, table, workspace, guest, generate):
+    if table not in ('referral_codes', 'member_cards'):
+        raise ValueError('Unknown identity code table')
     for _ in range(24):
         existing = c.execute(f'SELECT code FROM {table} WHERE s=? AND guest=?', (workspace, guest)).fetchone()
         if existing:
