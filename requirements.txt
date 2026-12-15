@@ -1,2 +1,6 @@
-psycopg[binary]>=3.2,<4
-qrcode>=8,<9
+psycopg[binary]==3.3.10
+psycopg-binary==3.3.10
+qrcode==8.2
+typing-extensions==4.16.0; python_version < "3.13"
+colorama==0.4.6; sys_platform == "win32"
+tzdata==2026.6; sys_platform == "win32"

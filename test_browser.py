@@ -92,6 +92,16 @@ class BrowserTests(unittest.TestCase):
     def confirm(page):
         page.get_by_role('dialog').get_by_role('button', name='Подтвердить').click()
 
+    def test_referral_input_and_escaped_visitor_name(self):
+        page = self.visit(path='/?ref=%3Cem%3ETEAM%3C%2Fem%3E')
+        self.assertNotIn('<em>TEAM</em>', page.locator('body').inner_text())
+        self.assertEqual(page.locator('em').filter(has_text=re.compile(r'^TEAM$')).count(), 0)
+        page.get_by_role('button', name='Регистрация', exact=True).click()
+        expect(page.locator('#invite')).to_have_value('')
+        self.register(page, 'demo-' + unique(), 'Команда <em>Синтез</em>')
+        self.assertEqual(page.locator('#view em').count(), 0)
+        self.assertEqual(self.errors, [])
+
     def test_notification_tab_does_not_shift_while_loading(self):
         for width, demo in ((1366, True), (390, True), (390, False)):
             with self.subTest(width=width, demo=demo):

@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import sqlite3
+import sys
 import time
 from contextlib import contextmanager
 
@@ -144,6 +145,9 @@ class Connection:
             self.execute('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', (workspace,))
 
 
+SCHEMA_REVISION = '5.3'
+
+
 class Store:
     def __init__(self, url=None, path='humanos.db', *, cloud=False, schema=None):
         if cloud and not url:
@@ -190,6 +194,10 @@ class Store:
         finally:
             raw.close()
 
+    def schema_ready(self):
+        with self.transaction(health=True) as c:
+            return bool(c.execute('SELECT 1 FROM app_meta WHERE key=?', (SCHEMA_REVISION,)).fetchone())
+
     def migrate(self):
         with self.transaction(write=True) as c:
             c.lock('humanos:migrations')
@@ -203,6 +211,9 @@ class Store:
                 INSERT INTO demo_activity(s,seen)
                 SELECT s,? FROM sessions WHERE demo=1 AND s<>'club' ON CONFLICT DO NOTHING
             """, (int(time.time()),))
+            c.execute("INSERT INTO app_meta VALUES('rate-secret',?) ON CONFLICT DO NOTHING",
+                      (secrets.token_hex(32),))
+            c.execute("INSERT INTO app_meta VALUES(?, 'applied') ON CONFLICT DO NOTHING", (SCHEMA_REVISION,))
             if c.execute("SELECT value FROM app_meta WHERE key='5.0'").fetchone():
                 return
             for table, columns in COLUMNS.items():
@@ -278,3 +289,22 @@ def create_unique_code(c, table, workspace, guest, generate):
         if result.rowcount:
             return
     raise RuntimeError('Не удалось создать уникальный код')
+
+
+def main():
+    if not os.getenv('DATABASE_URL'):
+        print('Укажите DATABASE_URL для отдельного запуска миграций PostgreSQL.', file=sys.stderr)
+        return 1
+    try:
+        Store.from_env().migrate()
+    except Exception as exc:
+        print(f'Миграция завершилась ошибкой ({type(exc).__name__}). Проверьте подключения и права роли.', file=sys.stderr)
+        return 1
+    print(f'Схема HumanOS {SCHEMA_REVISION} готова.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+    raise SystemExit(main())

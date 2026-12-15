@@ -3,6 +3,7 @@ services:
     name: humanos-demo
     runtime: python
     plan: free
+    autoDeployTrigger: "off"
     buildCommand: pip install -r requirements.txt
     startCommand: python app.py
     healthCheckPath: /health

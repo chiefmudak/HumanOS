@@ -114,11 +114,14 @@ class Application(ThreadingHTTPServer):
         self.trusted_proxies = tuple(ipaddress.ip_network(network) for network in trusted_proxies)
         self.secure = store.cloud or self.external_url.startswith('https://')
         self.cookie = '__Host-humanos' if self.secure else 'humanos'
-        self.store.migrate()
+        if store.cloud:
+            if not store.schema_ready():
+                raise RuntimeError('Сначала примените миграции отдельной ролью.')
+        else:
+            store.migrate()
         if passwords:
             bootstrap_operators(store, passwords)
-        with store.transaction(write=True) as c:
-            c.execute("INSERT INTO app_meta VALUES('rate-secret',?) ON CONFLICT DO NOTHING", (secrets.token_hex(32),))
+        with store.transaction() as c:
             self.rate_secret = bytes.fromhex(c.execute(
                 "SELECT value FROM app_meta WHERE key='rate-secret'"
             ).fetchone()['value'])
@@ -303,8 +306,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.partition('?')[0]
         if path == '/health':
             try:
-                with self.server.store.transaction(health=True) as c:
-                    ready = c.execute("SELECT 1 FROM app_meta WHERE key='5.0'").fetchone()
+                ready = self.server.store.schema_ready()
             except Exception:
                 ready = False
             self.json_reply(200 if ready else 503, {'status': 'ok' if ready else 'unavailable'})
@@ -426,7 +428,7 @@ def main():
             passwords={name: os.getenv(name.upper() + '_PASSWORD') for name in ('staff', 'admin')},
         )
     except Exception as exc:
-        LOG.error('Запуск HumanOS прерван. Проверьте PORT, доступность базы и права на миграцию (%s).', type(exc).__name__)
+        LOG.error('Запуск HumanOS прерван. Проверьте PORT, доступность и версию схемы базы (%s).', type(exc).__name__)
         return 1
     LOG.info('HumanOS запущен на порту %d', app.server_port)
     try:
