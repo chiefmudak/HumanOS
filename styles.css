@@ -78,8 +78,10 @@ textarea { min-height: 95px; resize: vertical; }
 #status { padding: 11px 15px; border: 1px solid var(--line); border-radius: 9px; color: var(--quiet); background: var(--surface); overflow-wrap: anywhere; }
 #status.success { border-color: #405b48; color: var(--green); }
 #status.error { border-color: #7a4843; color: var(--red); }
-#feedback.reward { position: fixed; z-index: 3; inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; width: min(460px, calc(100vw - 24px)); margin: 0; }
-#feedback.reward #status { padding: 13px 54px 13px 15px; border-color: #5b8064; background: #222c26; box-shadow: 0 10px 24px #0006; }
+#feedback.floating { position: fixed; z-index: 3; inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; width: min(460px, calc(100vw - 24px)); margin: 0; }
+#feedback.floating #status { padding: 13px 54px 13px 15px; box-shadow: 0 10px 24px #0006; }
+#feedback.floating #status.success { border-color: #5b8064; background: #222c26; }
+#feedback.floating #status.error { background: #312422; }
 #dismiss-feedback { position: absolute; top: 5px; right: 6px; min-width: 40px; min-height: 40px; font-size: 1.15rem; }
 .invite-note { color: var(--amber); font-size: .88rem; margin-top: 4px; }
 #workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 28px 50px; }
@@ -156,6 +158,9 @@ td time { white-space: nowrap; }
 details { border-top: 1px solid var(--line); padding-top: 10px; }
 summary { cursor: pointer; }
 details > :not(summary) { margin-top: 7px; }
+.event-details { border: 0; padding: 0; }
+.event-reference { display: grid; gap: 2px; color: var(--quiet); font-size: .82rem; }
+.event-reference code { color: var(--text); overflow-wrap: anywhere; }
 .service { display: grid; gap: 9px; }
 .service input { max-width: 140px; }
 .analytics-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }

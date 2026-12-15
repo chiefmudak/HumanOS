@@ -92,6 +92,40 @@ class BrowserTests(unittest.TestCase):
     def confirm(page):
         page.get_by_role('dialog').get_by_role('button', name='Подтвердить').click()
 
+    def test_notification_tab_does_not_shift_while_loading(self):
+        for width, demo in ((1366, True), (390, True), (390, False)):
+            with self.subTest(width=width, demo=demo):
+                page = self.visit(width)
+                if demo:
+                    page.get_by_role('button', name='Попробовать демо').click()
+                    expect(page.get_by_role('heading', name='Кабинет · Михаил')).to_be_visible()
+                else:
+                    page.get_by_role('button', name='Регистрация', exact=True).click()
+                    self.register(page, 'demo-' + unique(), 'Проверка уведомлений')
+                    expect(page.get_by_role('status')).to_contain_text('Аккаунт создан')
+                page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+                anchor = page.locator('#guide' if demo else '#view h1')
+                nav = page.locator('#view nav')
+                anchor_y, nav_y = anchor.bounding_box()['y'], nav.bounding_box()['y']
+                pending = []
+                page.route('**/api/state', pending.append)
+                with page.expect_request(lambda request: request.url.endswith('/api/state')):
+                    self.tab(page, 'Уведомления')
+
+                expect(page.get_by_role('heading', name='Прогресс', exact=True)).to_be_visible()
+                self.assertAlmostEqual(anchor.bounding_box()['y'], anchor_y, delta=1)
+                self.assertAlmostEqual(nav.bounding_box()['y'], nav_y, delta=1)
+                expect(page.locator('#view')).to_have_attribute('aria-busy', 'true')
+
+                pending.pop().continue_()
+                expect(page.get_by_role('heading', name='Уведомления', exact=True)).to_be_visible()
+                expect(page.get_by_text('Новых событий пока нет.', exact=True)).to_be_visible()
+                expect(page.locator('#view')).not_to_have_attribute('aria-busy', 'true')
+                expect(nav.get_by_role('button', name='Уведомления')).to_be_focused()
+                self.assertAlmostEqual(anchor.bounding_box()['y'], anchor_y, delta=1)
+                self.assertAlmostEqual(nav.bounding_box()['y'], nav_y, delta=1)
+                self.assertEqual(self.errors, [])
+
     def test_jury_walkthrough_desktop_and_mobile(self):
         actions = (
             'Перейти к приглашению', 'Пригласить Максима', 'Перейти на ресепшен', 'Отметить приход',
@@ -99,7 +133,7 @@ class BrowserTests(unittest.TestCase):
             'Оплатить 500 Б', 'Открыть аналитику',
         )
         rewards = {4: ('начислено +100 Б', 'начислено +200 Б'), 6: ('начислено +500 Б',), 8: ('списано −500 Б',)}
-        for width in (1366, 390, 320):
+        for width in (1366, 390, 320, 768, 1920):
             with self.subTest(width=width):
                 page = self.visit(width)
                 expect(page.get_by_role('heading', name='Вход в кабинет')).to_be_visible()
@@ -133,6 +167,16 @@ class BrowserTests(unittest.TestCase):
                             expect(page.get_by_role('status')).to_contain_text(reward)
                         self.assert_contrast(page.get_by_role('status'))
                         page.get_by_role('button', name='Закрыть уведомление').click()
+                    if index == 7:
+                        event = page.get_by_role('row').filter(has_text='За 10 ч посещений')
+                        description = event.get_by_text('Завершение визита', exact=True)
+                        expect(description).to_be_visible()
+                        expect(event.locator('code')).to_be_hidden()
+                        description.click()
+                        expect(event.get_by_text('Номер события', exact=True)).to_be_visible()
+                        expect(event.locator('code')).to_have_text(re.compile(r'^[a-f0-9]{24}$'))
+                        description.click()
+                        expect(event.locator('code')).to_be_hidden()
                 expect(guide.get_by_text('10 из 10 выполнено', exact=True)).to_be_visible()
                 expect(page.get_by_role('heading', name='Управление центром')).to_be_visible()
                 expect(page.get_by_text('Приглашённые с визитом')).to_be_visible()
@@ -235,6 +279,8 @@ class BrowserTests(unittest.TestCase):
         self.assert_contrast(friend.get_by_text('−100 Б', exact=True))
         self.tab(friend, 'Бонусы')
         expect(friend.get_by_role('heading', name='Бонусные операции')).to_be_visible()
+        expect(friend.get_by_text('Оплата услуги', exact=True)).to_be_visible()
+        expect(friend.get_by_text('Первый визит по приглашению', exact=True)).to_be_visible()
         self.assert_no_overflow(friend)
         friend.get_by_role('button', name='Выйти', exact=True).click()
         expect(friend.get_by_label('Логин')).to_have_value('')

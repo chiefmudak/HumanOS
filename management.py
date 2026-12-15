@@ -183,6 +183,7 @@ ADMIN_ACTIONS = {
 def create_demo(c):
     s = secrets.token_urlsafe(24)
     c.execute("INSERT INTO sessions(s,role,guest,demo) VALUES (?,'guest',2,1)", (s,))
+    c.execute('INSERT INTO demo_activity(s,seen) VALUES (?,?)', (s, timestamp()))
     c.execute('INSERT INTO demo_journey(s,step) VALUES (?,0)', (s,))
     c.execute('INSERT INTO guests(s,id,name) VALUES (?,1,?),(?,2,?)', (s, 'Анна', s, 'Михаил'))
     for g in (1, 2):

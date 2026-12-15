@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import sqlite3
+import time
 from contextlib import contextmanager
 
 
@@ -82,6 +83,10 @@ CREATE TABLE IF NOT EXISTS rate_windows (
 CREATE TABLE IF NOT EXISTS demo_journey (
     s TEXT PRIMARY KEY REFERENCES sessions(s), step INTEGER NOT NULL CHECK (step BETWEEN 0 AND 10)
 );
+CREATE TABLE IF NOT EXISTS demo_activity (
+    s TEXT PRIMARY KEY REFERENCES sessions(s), seen BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS demo_activity_seen ON demo_activity(seen);
 CREATE INDEX IF NOT EXISTS visits_by_guest ON visits(s,guest,start);
 CREATE INDEX IF NOT EXISTS ledger_by_guest ON ledger(s,guest,at);
 CREATE INDEX IF NOT EXISTS guests_by_ref ON guests(s,ref);
@@ -190,6 +195,10 @@ class Store:
             for statement in SCHEMA.split(';'):
                 if statement.strip():
                     c.execute(statement)
+            c.execute("""
+                INSERT INTO demo_activity(s,seen)
+                SELECT s,? FROM sessions WHERE demo=1 AND s<>'club' ON CONFLICT DO NOTHING
+            """, (int(time.time()),))
             if c.execute("SELECT value FROM app_meta WHERE key='5.0'").fetchone():
                 return
             for table, columns in COLUMNS.items():

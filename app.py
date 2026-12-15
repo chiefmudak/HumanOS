@@ -1,6 +1,9 @@
 """HumanOS HTTP server. Run with python app.py."""
 
 import hashlib
+import time
+
+from demo_cleanup import retire_demos
 import hmac
 import ipaddress
 import json
@@ -112,7 +115,17 @@ class Application(ThreadingHTTPServer):
             self.rate_secret = bytes.fromhex(c.execute(
                 "SELECT value FROM app_meta WHERE key='rate-secret'"
             ).fetchone()['value'])
+        self.next_cleanup = time.monotonic() + 60
         super().__init__(address, Handler)
+
+    def service_actions(self):
+        if time.monotonic() < self.next_cleanup:
+            return
+        self.next_cleanup = time.monotonic() + 60
+        try:
+            retire_demos(self.store)
+        except Exception as exc:
+            LOG.error('Demo cleanup failed (%s)', type(exc).__name__)
 
     def limit(self, scopes):
         duration = 900
@@ -163,6 +176,8 @@ class Application(ThreadingHTTPServer):
                 actor = load_actor(c, digest)
                 if not actor:
                     raise Problem('Войдите в аккаунт.', 401)
+                if actor.demo:
+                    c.execute('UPDATE demo_activity SET seen=? WHERE s=?', (timestamp(), actor.workspace))
                 if action in ADMIN_ACTIONS:
                     actor.require('admin')
                     ADMIN_ACTIONS[action](c, actor, payload)

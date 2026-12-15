@@ -65,16 +65,16 @@ function tabs(labels, selected, action, name) {
   ).join('')}</nav>`;
 }
 
-function notify(message, type = '') {
+function notify(message, type = '', {floating = !$('workspace').hidden || type === 'reward'} = {}) {
   const status = $('status');
   const feedback = $('feedback');
   const reward = type === 'reward';
   status.textContent = message;
   status.className = reward ? 'success' : type;
-  $('dismiss-feedback').hidden = !reward;
-  feedback.classList.toggle('reward', reward);
+  $('dismiss-feedback').hidden = !floating;
+  feedback.classList.toggle('floating', floating);
   feedback.hidden = !message;
-  if (type === 'error' && !document.querySelector('dialog[open]') && status.getBoundingClientRect().bottom < 0) {
+  if (type === 'error' && !floating && !document.querySelector('dialog[open]') && status.getBoundingClientRect().bottom < 0) {
     status.scrollIntoView({block: 'nearest'});
   }
 }
@@ -295,13 +295,31 @@ function visitTable(visits, includeGuest = false, filterId = '') {
   })), 'Посещений пока нет.', filterId);
 }
 
+const ledgerEvents = new Map([
+  ['hours', 'Завершение визита'],
+  ['regular', 'Завершение визита'],
+  ['ref', 'Первый визит по приглашению'],
+  ['welcome', 'Первый визит по приглашению'],
+  ['pay', 'Оплата услуги'],
+  ['review', 'Отзыв о визите'],
+  ['adjust', 'Ручная корректировка'],
+]);
+
+function ledgerEvent(item) {
+  const [prefix, kind] = String(item.id ?? '').split(':', 2);
+  const title = ledgerEvents.get(prefix === 'v5' ? kind : prefix) || 'Бонусная операция';
+  return item.event ? `<details class="event-details">
+    <summary>${title}</summary><div class="event-reference"><span>Номер события</span><code>${esc(item.event)}</code></div>
+  </details>` : title;
+}
+
 function ledgerTable(ledger, includeGuest = false, filterId = '') {
   return table(['Дата', ...(includeGuest ? ['Посетитель'] : []), 'Бонусы', 'Основание', 'Событие'],
     ledger.map(item => ({
       tag: item.amount < 0 ? 'debit' : 'credit',
       cells: [date(item.at), ...(includeGuest ? [guestName(item.guest)] : []),
         `<strong class="${item.amount < 0 ? 'debit' : item.amount > 0 ? 'credit' : ''}">${item.amount ? signedBonus(item.amount) : bonus(0)}</strong>`,
-        esc(item.reason), `<code>${esc(item.event)}</code>`],
+        esc(item.reason), ledgerEvent(item)],
     })), 'Бонусных операций пока нет.', filterId);
 }
 
@@ -446,11 +464,16 @@ async function copyCode(link) {
 }
 
 async function refreshDashboard(message) {
-  notify('Обновляем данные…');
-  const updated = await api('state', {}, {silent: true});
-  if (!updated && view.data) {
-    render();
-    notify(message, 'error');
+  const panel = $('view');
+  panel.setAttribute('aria-busy', 'true');
+  try {
+    const updated = await api('state', {}, {silent: true});
+    if (!updated && view.data) {
+      render();
+      notify(message, 'error', {floating: true});
+    }
+  } finally {
+    panel.removeAttribute('aria-busy');
   }
 }
 
@@ -597,17 +620,17 @@ document.addEventListener('click', async event => {
     view.memberTab = trigger.dataset.view;
     if (view.memberTab === 'inbox') await refreshDashboard('Не удалось обновить уведомления.');
     else render();
-    $('view').querySelector('.tabs [aria-pressed=true]')?.focus();
+    $('view').querySelector('.tabs [aria-pressed=true]')?.focus({preventScroll: true});
   }
   if (action === 'refresh-member') {
     await refreshDashboard('Не удалось обновить уведомления.');
-    $('view').querySelector('[data-do="refresh-member"]')?.focus();
+    $('view').querySelector('[data-do="refresh-member"]')?.focus({preventScroll: true});
   }
   if (action === 'admin-tab') {
     view.adminTab = trigger.dataset.view;
     if (view.adminTab === 'overview') await refreshDashboard('Не удалось обновить аналитику.');
     else render();
-    $('view').querySelector('.tabs [aria-pressed=true]')?.focus();
+    $('view').querySelector('.tabs [aria-pressed=true]')?.focus({preventScroll: true});
   }
   if (action === 'select-guest') { view.guest = Number(guest); render(); }
   if (action === 'start') api(action, {guest: Number(guest)});

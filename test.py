@@ -338,6 +338,23 @@ class Flows:
         self.accept(ordinary, 'logout')
         self.assertEqual(self.accept(ordinary, 'login', credentials)['member']['code'], original['member']['code'])
 
+    def test_demo_cleanup(self):
+        from demo_cleanup import retire_demos
+        from management import create_demo
+        from loyalty import timestamp
+        now = timestamp()
+        with self.store.transaction(write=True) as c:
+            old, active, fresh = [create_demo(c).workspace for _ in range(3)]
+            c.execute('UPDATE demo_activity SET seen=? WHERE s IN (?,?)', (now-86401, old, active))
+            c.execute("INSERT INTO auth_tokens(token,workspace,role,guest,expires) VALUES (?,?,'guest',2,?)",
+                      (unique(), active, now+60))
+            c.execute("INSERT INTO guests(s,id,name,ref) VALUES (?,3,'Синтетический друг',2)", (old,))
+        retire_demos(self.store, now)
+        with self.store.transaction() as c:
+            self.assertFalse(c.execute('SELECT 1 FROM sessions WHERE s=?', (old,)).fetchone())
+            for key in ('club', active, fresh):
+                self.assertTrue(c.execute('SELECT 1 FROM sessions WHERE s=?', (key,)).fetchone())
+
     def test_rate_limit(self):
         client = Client(self.server)
         payload = {'login': 'demo-unknown-' + unique(), 'password': 'incorrect'}
