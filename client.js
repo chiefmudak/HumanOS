@@ -211,6 +211,7 @@ async function api(action, payload = {}, {silent = false} = {}) {
 }
 
 function openEntry() {
+  setPasswordVisibility(false);
   view.data = null;
   $('entry').hidden = false;
   $('workspace').hidden = true;
@@ -221,7 +222,16 @@ function openEntry() {
   $('top-note').textContent = 'ДС «Янтарный» · конкурсный стенд';
 }
 
+function setPasswordVisibility(visible) {
+  $('auth-password').type = visible ? 'text' : 'password';
+  $('password-toggle').textContent = visible ? 'Скрыть пароль' : 'Показать пароль';
+  $('password-toggle').setAttribute('aria-pressed', visible);
+}
+
+$('password-toggle').addEventListener('click', () => setPasswordVisibility($('auth-password').type === 'password'));
+
 function authTab(mode) {
+  setPasswordVisibility(false);
   view.auth = mode;
   const register = mode === 'register';
   $('name-field').hidden = !register;
@@ -339,13 +349,13 @@ function memberPage(data) {
   const guest = data.guests[0];
   const {member, session} = data;
   const rules = session.rules;
-  const sections = {overview: 'Кабинет', visits: 'Визиты', ledger: 'Бонусы', payments: 'Оплата', inbox: 'Уведомления'};
+  const sections = {overview: 'Кабинет', visits: 'Визиты', ledger: 'Бонусы', payments: 'Оплата', inbox: 'Уведомления', profile: 'Профиль'};
   let content = '';
   if (view.memberTab === 'overview') {
     const up = Math.min(member.seconds, rules.hours * 3600);
     const card = `<section class="member-card">
       <div class="member-identity"><div><p class="eyebrow">Карта посетителя № ${guest.id}</p><h2>${esc(guest.name)}</h2>
-      <span class="balance">${bonus(guest.balance)}</span><p class="quiet">1 Б = ${rubles(rules.bonus_rate)}</p></div>
+      <span class="balance">${bonus(guest.balance)}</span><p class="quiet">${data.visits.some(visit => visit.finish === null) ? 'Сейчас в центре' : 'Активного визита нет'}</p><p class="quiet">1 Б = ${rubles(rules.bonus_rate)}</p></div>
       <img src="/api/card.svg" alt="QR-код карты посетителя" width="136" height="136"></div>
       <details><summary>Показать код для сотрудника</summary><code>${esc('HOS5:' + member.card)}</code></details>
     </section>`;
@@ -414,6 +424,8 @@ function memberPage(data) {
         '<form class="stack" data-form="review"><label>Ваш отзыв <textarea name="body" minlength="10" maxlength="1500" required></textarea></label><div><button class="button primary" type="submit">Отправить на проверку</button></div></form>'}
       </section>`;
   }
+  if (view.memberTab === 'profile') content = `<section class="panel stack"><h2>Профиль посетителя</h2>
+    <p>${esc(guest.name)} · карта № ${guest.id}</p><p><a href="/rules">Правила программы лояльности</a></p></section>`;
   return heading(`Кабинет · ${guest.name}`, '', 'Посетитель') + tabs(sections, view.memberTab, 'member-tab', 'Кабинет посетителя') + content;
 }
 
@@ -688,6 +700,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     authTab('register');
     $('invite').value = invite.toUpperCase();
     $('invite-note').hidden = false;
+    $('auth-panel').scrollIntoView({behavior: 'instant'});
     return;
   }
   notify('Загружаем HumanOS…');

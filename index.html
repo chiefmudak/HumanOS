@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#161719">
-  <title>HumanOS · Клуб «Янтарный»</title>
+  <link rel="icon" href="/assets/brand.png" type="image/png">
+  <script src="/theme.js"></script>
+  <title>Фиджитал-центр ДС «Янтарный» · HumanOS 5.1</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/brand.css">
   <script defer src="/vendor/jsQR.js"></script>
   <script defer src="/client.js"></script>
   <script defer src="/admin.js"></script>
@@ -13,7 +15,9 @@
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
-      <a class="brand" href="/" aria-label="HumanOS, главная"><span class="brand-mark" aria-hidden="true">H</span> HumanOS</a>
+      <a class="brand" href="/" aria-label="Фиджитал-центр, главная"><img class="brand-logo" src="/assets/brand.png" width="48" height="48" alt=""><span>ФИДЖИТАЛ-ЦЕНТР<small>ДС «Янтарный» · Калининград</small></span></a>
+      <nav class="landing-nav" aria-label="Разделы сайта"><a href="/#about">О центре</a><a href="/#bonus">Бонусы</a><a href="/#contact">Контакты</a></nav>
+      <label class="theme-control"><span class="sr-only">Тема оформления</span><select data-theme-choice><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
       <span class="top-note" id="top-note">ДС «Янтарный» · конкурсный стенд</span>
       <button type="button" class="button secondary small" data-do="logout" id="logout" hidden>Выйти</button>
     </div>
@@ -26,21 +30,11 @@
         aria-label="Закрыть уведомление" hidden>×</button>
     </div>
     <div id="entry" class="entry" hidden>
-      <section class="intro">
-        <p class="eyebrow">Фиджитал-клуб «Янтарный»</p>
-        <h1>Время в клубе.<br><em>Бонусы за визиты.</em></h1>
-        <p class="lede">HumanOS — цифровая платформа лояльности и учёта посетителей ДС «Янтарный».</p>
-        <div class="entry-demo">
-          <button type="button" class="button primary" data-do="demo">Попробовать демо <span aria-hidden="true">↗</span></button>
-          <p>2–3 минуты · без регистрации</p>
-        </div>
-        <div class="intro-facts">
-          <div><strong>500 Б</strong><span>за 10 часов в центре</span></div>
-          <div><strong>200 + 100 Б</strong><span>вам и приглашённому другу</span></div>
-        </div>
-      </section>
+      <div class="landing">
+<div class="hero"><div class="copy"><div class="eyebrow">Калининград / ДС «Янтарный»</div><h1>Спорт без<br><em>границ.</em></h1><p>Знакомьтесь с фиджиталом, приходите в центр и получайте бонусы за посещения.</p><a class="btn" href="#bonus">Как получить бонусы ↓</a><a class="landing-login" href="#auth-panel">Личный кабинет</a><div class="jury-entry"><button type="button" class="button secondary small" data-do="demo">Попробовать демо</button><small>Сценарий для жюри · без регистрации</small></div></div><div class="visual"><img src="/assets/hero.webp" alt="Игровая иллюстрация из обложки сообщества центра"><span>ФИДЖИТАЛ / 39</span></div></div><div class="facts"><div><small>Адрес</small><strong>ул. Согласия, 39</strong></div><div><small>Режим работы</small><strong>11:00–22:00</strong></div><div><small>Программа лояльности</small><strong>1 бонус = 1 ₽</strong></div></div><section id="about"><div class="sectionhead"><h2>Твой визит —<br>твои возможности.</h2><p>Личный кабинет объединяет историю посещений, время в центре и бонусный баланс.</p></div><div class="steps"><article class="step"><b>01</b><h3>Зарегистрируйся</h3><p>Создай личный кабинет и получи цифровую карту посетителя.</p></article><article class="step"><b>02</b><h3>Приходи в центр</h3><p>Покажи QR-код сотруднику. Время посещения учитывается автоматически.</p></article><article class="step"><b>03</b><h3>Используй бонусы</h3><p>Накапливай баллы и оплачивай ими услуги центра.</p></article></div></section><section id="bonus" class="reward"><div><div class="eyebrow">Программа лояльности</div><h2>Больше визитов.<br>Больше бонусов.</h2><p>Следи за балансом и прогрессом в личном кабинете.</p><a class="btn" href="#auth-panel">Перейти в кабинет ↗</a><p class="note">Условия конкурсного прототипа, подлежат согласованию.</p></div><div class="rewardlist"><div>Каждые 10 часов <b>+500 Б</b></div><div>Каждые 3 визита <b>+150 Б</b></div><div>Первый визит друга <b>+200 Б</b></div><div>Приглашённому за первый визит <b>+100 Б</b></div><div>Одобренный отзыв <b>+100 Б</b></div></div></section><section id="contact" class="contact"><div><h2>До встречи в центре.</h2><p>Калининград, ул. Согласия, 39<br>Ежедневно с 11:00 до 22:00</p></div><a class="btn" href="https://vk.ru/phygital1">Сообщество ВКонтакте ↗</a></section>
+      </div>
 
-      <section class="auth-panel panel" aria-labelledby="auth-title">
+      <section id="auth-panel" class="auth-panel panel" aria-labelledby="auth-title">
         <div class="tabs auth-tabs" aria-label="Доступ к кабинету">
           <button type="button" data-do="auth-tab" data-view="login" aria-pressed="true">Вход</button>
           <button type="button" data-do="auth-tab" data-view="register" aria-pressed="false">Регистрация</button>
@@ -57,6 +51,7 @@
           <label>Пароль
             <input id="auth-password" name="password" required type="password" maxlength="128" autocomplete="current-password">
           </label>
+          <button type="button" class="button secondary small password-toggle" id="password-toggle" aria-controls="auth-password" aria-pressed="false">Показать пароль</button>
           <div id="registration-fields" hidden>
             <label>Код приглашения <span class="quiet">(если есть)</span>
               <input id="invite" name="ref" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="6 символов"
@@ -71,6 +66,7 @@
           </div>
           <button type="submit" class="button primary" id="auth-submit">Войти</button>
         </form>
+
       </section>
     </div>
 
@@ -82,7 +78,7 @@
   </main>
 
   <footer class="shell footer">
-    <span>HumanOS 5.0 · Только вымышленные данные</span>
+    <span>Разработано командой HumanOS · 5.1<br>Конкурсный прототип · только вымышленные данные</span>
     <nav aria-label="Документы">
       <a href="/privacy">Политика данных</a><a href="/terms">Соглашение</a>
       <a href="/rules">Правила</a><a href="/cookies">Файлы cookie</a>

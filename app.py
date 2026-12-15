@@ -28,6 +28,10 @@ from storage import Store
 ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger('humanos')
 ASSETS = {
+    '/theme.js': ('theme.js', 'application/javascript'),
+    '/brand.css': ('brand.css', 'text/css'),
+    '/assets/brand.png': ('assets/brand.png', 'image/png'),
+    '/assets/hero.webp': ('assets/hero.webp', 'image/webp'),
     '/': ('index.html', 'text/html'),
     '/styles.css': ('styles.css', 'text/css'),
     '/client.js': ('client.js', 'application/javascript'),

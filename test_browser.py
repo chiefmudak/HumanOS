@@ -126,6 +126,58 @@ class BrowserTests(unittest.TestCase):
                 self.assertAlmostEqual(nav.bounding_box()['y'], nav_y, delta=1)
                 self.assertEqual(self.errors, [])
 
+    def test_brand_themes_and_screens(self):
+        output = ROOT / '.qa' / 'brand-screens'
+        output.mkdir(exist_ok=True)
+        for width in (390, 1366):
+            page = self.visit(width)
+            page.emulate_media(color_scheme='light')
+            expect(page.locator('html')).to_have_attribute('data-theme', 'light')
+            page.screenshot(path=output / f'landing-light-{width}.png', full_page=True)
+            page.emulate_media(color_scheme='dark')
+            expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+            page.screenshot(path=output / f'landing-dark-{width}.png', full_page=True)
+            theme = page.get_by_label('Тема оформления')
+            theme.select_option('light')
+            page.reload()
+            expect(page.locator('html')).to_have_attribute('data-theme', 'light')
+            self.assert_no_overflow(page)
+            if width == 1366:
+                page.locator('#auth-panel').screenshot(path=output / 'login.png')
+                page.get_by_role('button', name='Показать пароль').click()
+                expect(page.locator('#auth-password')).to_have_attribute('type', 'text')
+                page.get_by_role('button', name='Скрыть пароль').click()
+                page.get_by_role('button', name='Регистрация', exact=True).click()
+                page.locator('#auth-panel').screenshot(path=output / 'registration.png')
+            page.get_by_role('button', name='Попробовать демо').click()
+            expect(page.get_by_role('heading', name='Кабинет · Михаил')).to_be_visible()
+            page.locator('#guide').screenshot(path=output / f'demo-{width}.png')
+            for role, name in (('guest', 'Посетитель'), ('staff', 'Сотрудник'), ('admin', 'Администратор')):
+                tools = page.locator('#guide-tools')
+                if not tools.get_attribute('open'):
+                    tools.locator('summary').click()
+                tools.get_by_role('button', name=name, exact=True).click()
+                expect(tools.get_by_role('button', name=name, exact=True)).to_have_attribute('aria-pressed', 'true')
+                tools.locator('summary').click()
+                for mode in ('light', 'dark'):
+                    theme.select_option(mode)
+                    self.assert_no_overflow(page)
+                    page.locator('#view').screenshot(path=output / f'{role}-{mode}-{width}.png')
+                    if role == 'guest':
+                        qr = page.get_by_alt_text('QR-код карты посетителя')
+                        qr.screenshot(path=output / f'qr-{mode}-{width}.png')
+                        decoded = qr.evaluate("""async img => {
+                            await img.decode();
+                            const canvas = document.createElement('canvas');
+                            canvas.width = canvas.height = 300;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, 300, 300);
+                            const frame = ctx.getImageData(0, 0, 300, 300);
+                            return jsQR(frame.data, 300, 300)?.data;
+                        }""")
+                        self.assertTrue(decoded.startswith('HOS5:'))
+        self.assertEqual(self.errors, [])
+
     def test_jury_walkthrough_desktop_and_mobile(self):
         actions = (
             'Перейти к приглашению', 'Пригласить Максима', 'Перейти на ресепшен', 'Отметить приход',
@@ -133,15 +185,15 @@ class BrowserTests(unittest.TestCase):
             'Оплатить 500 Б', 'Открыть аналитику',
         )
         rewards = {4: ('начислено +100 Б', 'начислено +200 Б'), 6: ('начислено +500 Б',), 8: ('списано −500 Б',)}
-        for width in (1366, 390, 320, 768, 1920):
+        for width in (320, 360, 390, 430, 768, 1024, 1366, 1920):
             with self.subTest(width=width):
                 page = self.visit(width)
                 expect(page.get_by_role('heading', name='Вход в кабинет')).to_be_visible()
-                expect(page.get_by_text('HumanOS — цифровая платформа лояльности и учёта посетителей', exact=False)).to_be_visible()
+                expect(page.get_by_text('Спорт без', exact=False)).to_be_visible()
                 expect(page.get_by_label('Логин')).to_have_value('')
                 expect(page.get_by_label('Пароль')).to_have_value('')
                 self.assert_no_overflow(page)
-                self.assert_contrast(page.locator('.lede'))
+                self.assert_contrast(page.locator('.landing .copy p'))
                 self.assert_contrast(page.get_by_role('button', name='Попробовать демо'))
                 if width != 320:
                     self.snapshot(page, f'entry-{width}')

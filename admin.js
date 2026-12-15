@@ -208,6 +208,7 @@ function adminPage(data) {
       data.audit.map(item => [date(item.at), esc(item.actor), esc(item.action), esc(item.target), esc(item.detail)]),
       'Административных действий пока нет.', 'admin-audit') + noMatch('admin-audit')),
   };
-  return heading('Управление центром', '', 'Администратор') + tabs(ADMIN_TABS, view.adminTab, 'admin-tab', 'Разделы администратора') +
-    sections[view.adminTab]();
+  return heading('Управление центром', '', 'Администратор') +
+    `<div class="admin-layout">${tabs(ADMIN_TABS, view.adminTab, 'admin-tab', 'Разделы администратора')}
+      <div class="stack">${sections[view.adminTab]()}</div></div>`;
 }
