@@ -17,7 +17,7 @@ TO :"runtime_role";
 GRANT UPDATE (referral, regular, threshold) ON sessions TO :"runtime_role";
 GRANT UPDATE (ref) ON guests TO :"runtime_role";
 GRANT UPDATE (finish) ON visits TO :"runtime_role";
-GRANT UPDATE (enabled) ON accounts TO :"runtime_role";
+GRANT UPDATE (enabled, hash) ON accounts TO :"runtime_role";
 GRANT UPDATE (status) ON payments TO :"runtime_role";
 GRANT UPDATE (status, decided_at, decision) ON reviews TO :"runtime_role";
 GRANT UPDATE (expires, role, guest) ON auth_tokens TO :"runtime_role";

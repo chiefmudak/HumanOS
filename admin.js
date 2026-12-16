@@ -122,6 +122,15 @@ function adminPeople(data) {
       Согласие ${date(guest.consent)} · соглашение ${date(guest.terms)} · правила ${date(guest.rules)}</p>
     <div>${guest.login ? button(guest.enabled ? 'Приостановить доступ' : 'Включить доступ',
       'member-status', {guest: guest.id, enabled: guest.enabled ? 0 : 1}) : ''}</div>
+    ${guest.login && !data.session.demo ? `<details class="spaced">
+      <summary>Сбросить пароль</summary>
+      <form class="form-grid spaced" data-form="member-reset-password">
+        <input type="hidden" name="guest" value="${guest.id}">
+        <label>Новый пароль посетителя <input name="password" type="password" minlength="12" maxlength="128"
+          autocomplete="new-password" required></label>
+        <div><button class="button secondary" type="submit">Установить новый пароль</button></div>
+      </form>
+    </details>` : ''}
     <div><h3>Корректировка бонусов</h3>
       <form class="form-grid spaced" data-form="adjust">
         <input type="hidden" name="guest" value="${guest.id}">

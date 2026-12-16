@@ -178,6 +178,7 @@ async function api(action, payload = {}, {silent = false} = {}) {
     view.data = data;
     render();
     const messages = {
+      'member-reset-password': 'Пароль посетителя изменён. Прежние сеансы завершены.',
       login: 'Вы вошли в кабинет.', register: 'Аккаунт создан. Карта и код приглашения готовы.',
       start: 'Визит активен. Время прихода сохранено.', finish: 'Визит завершён. Бонусы рассчитаны.',
       request: 'Заявка отправлена сотруднику.', pay: 'Оплата подтверждена.',
@@ -681,6 +682,11 @@ document.addEventListener('submit', async event => {
     payload.service = form.dataset.sku;
     payload.key = operationKey(form, payload);
     await api('request', payload);
+  } else if (action === 'member-reset-password') {
+    form.elements.password.value = '';
+    if (await confirmAction('Сменить пароль посетителя?', 'Посетитель выйдет из аккаунта на всех устройствах.')) {
+      await api(action, payload);
+    }
   } else if (action === 'adjust') {
     if (await confirmAction('Сохранить корректировку?', `Изменение баланса на ${payload.amount} Б попадёт в журнал аудита.`)) {
       payload.key = operationKey(form, payload);

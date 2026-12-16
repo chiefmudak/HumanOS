@@ -13,6 +13,7 @@
 | POST /api/start, /api/finish, /api/pay, /api/scan | Нет | Нет | В текущем пространстве | Нет |
 | POST /api/request, /api/review | Нет | Для своего аккаунта | Нет | Нет |
 | POST /api/adjust, /api/rules, /api/review-decision, /api/notice, /api/notice-archive, /api/member-status | Нет | Нет | Нет | В текущем пространстве |
+| POST /api/member-reset-password | Нет | Нет | Нет | Только обычный администратор |
 | POST /api/staff-create, /api/staff-status | Нет | Нет | Нет | Только обычный администратор |
 | POST /api/role, /api/demo-next | Нет | Только демо | Только демо | Только демо |
 

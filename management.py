@@ -136,6 +136,27 @@ def set_member(c, actor, p):
     audit(c, actor, 'Аккаунт посетителя', g, 'Доступ включён' if enabled else 'Доступ приостановлен')
 
 
+def reset_member_password(c, actor, p):
+    if actor.demo:
+        raise Problem('Сброс пароля недоступен в демо.', 403)
+    password = p.get('password')
+    if not isinstance(password, str) or not 12 <= len(password) <= 128:
+        raise Problem('Новый пароль должен содержать от 12 до 128 символов.')
+    guest = member(c, actor.workspace, p.get('guest'))['id']
+    try:
+        hashed = password_hash(password)
+    except ValueError:
+        raise Problem('Пароль содержит недопустимые символы.') from None
+    changed = c.execute('UPDATE accounts SET hash=? WHERE s=? AND guest=?', (hashed, actor.workspace, guest))
+    if not changed.rowcount:
+        raise Problem('У посетителя нет учётной записи.', 404)
+    if changed.rowcount != 1:
+        raise Problem('У посетителя несколько учётных записей. Смена пароля отменена.', 409)
+    c.execute("UPDATE auth_tokens SET expires=0 WHERE workspace=? AND role='guest' AND guest=?",
+              (actor.workspace, guest))
+    audit(c, actor, 'Сброс пароля посетителя', guest, 'Прежние сеансы завершены')
+
+
 def add_staff(c, actor, p):
     if actor.demo:
         raise Problem('В демо используется готовая роль сотрудника.', 403)
@@ -176,7 +197,7 @@ def set_staff(c, actor, p):
 
 ADMIN_ACTIONS = {
     'adjust': adjust, 'rules': save_rules, 'review-decision': moderate_review, 'notice': notice,
-    'notice-archive': archive_notice, 'member-status': set_member, 'staff-create': add_staff, 'staff-status': set_staff,
+    'notice-archive': archive_notice, 'member-status': set_member, 'member-reset-password': reset_member_password, 'staff-create': add_staff, 'staff-status': set_staff,
 }
 
 

@@ -282,6 +282,30 @@ class Flows:
         finally:
             self.accept(self.admin, 'rules', defaults)
 
+    def test_admin_resets_visitor_password_and_revokes_sessions(self):
+        visitor, initial, registration = self.register()
+        guest = initial['session']['guest']
+        self.accept(self.staff, 'finish', {'visit': self.start_visit(guest)})
+        self.accept(self.admin, 'adjust', {'guest': guest, 'amount': 50, 'reason': 'Тест сброса', 'key': unique()})
+        before = self.accept(visitor, 'state')
+        replacement = secrets.token_urlsafe(24)
+        request = {'guest': guest, 'password': replacement}
+        self.assertEqual(self.staff.post('member-reset-password', request)[0], 403)
+        self.assertEqual(visitor.post('member-reset-password', request)[0], 403)
+        demo = Client(self.server)
+        self.accept(demo, 'demo')
+        self.accept(demo, 'role', {'role': 'admin'})
+        self.assertEqual(demo.post('member-reset-password', request)[0], 403)
+        admin = self.accept(self.admin, 'member-reset-password', request)
+        self.assertTrue(any(event['action'] == 'Сброс пароля посетителя' for event in admin['audit']))
+        self.assertNotIn(replacement, json.dumps(admin))
+        self.assertEqual(visitor.post('state')[0], 401)
+        self.assertEqual(visitor.post('login', {'login': registration['login'], 'password': PASSWORD})[0], 401)
+        after = self.accept(visitor, 'login', {'login': registration['login'], 'password': replacement})
+        self.assertEqual(after['guests'], before['guests'])
+        self.assertEqual(after['visits'], before['visits'])
+        self.assertEqual(after['ledger'], before['ledger'])
+
     def test_head_health_origin_and_qr_permissions(self):
         client, data, _ = self.register()
         for path, code in (('/', 200), ('/health', 200), ('/staff-policy', 200), ('/admin.js', 200), ('/unknown', 404)):
