@@ -1,0 +1,41 @@
+name: Build HumanOS iPhone IPA
+on:
+  push:
+    branches:
+      - build/humanos-iphone
+    paths:
+      - 'ios/**'
+      - '.github/workflows/humanos-iphone.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build unsigned application
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/HumanOS.xcodeproj -target HumanOS -configuration Release \
+            -sdk iphoneos -arch arm64 CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/Build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Create IPA
+        run: |
+          set -euo pipefail
+          mkdir Payload
+          ditto "$RUNNER_TEMP/Build/HumanOS.app" Payload/HumanOS.app
+          /usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' Payload/HumanOS.app/Info.plist | grep -Fx HumanOS
+          file Payload/HumanOS.app/HumanOS | grep -F arm64
+          ditto -c -k --keepParent Payload HumanOS.ipa
+          unzip -t HumanOS.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HumanOS-iPhone
+          path: HumanOS.ipa
+          if-no-files-found: error
+          retention-days: 1
