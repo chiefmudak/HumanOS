@@ -30,6 +30,7 @@ jobs:
           mkdir Payload
           ditto "$RUNNER_TEMP/Build/HumanOS.app" Payload/HumanOS.app
           /usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' Payload/HumanOS.app/Info.plist | grep -Fx HumanOS
+          /usr/libexec/PlistBuddy -c 'Print UILaunchScreen' Payload/HumanOS.app/Info.plist
           file Payload/HumanOS.app/HumanOS | grep -F arm64
           ditto -c -k --keepParent Payload HumanOS.ipa
           unzip -t HumanOS.ipa
