@@ -186,7 +186,7 @@ class Application(ThreadingHTTPServer):
                 raise RateExceeded(failure['expires'] - now)
             c.lock('humanos:club')
             try:
-                actor = authenticate(c, login, payload.get('password'))
+                actor = authenticate(c, login, payload.get('password'), payload.get('new_password'))
             except Problem as exc:
                 if exc.status != 401:
                     raise
@@ -206,6 +206,7 @@ class Application(ThreadingHTTPServer):
     def run_action(self, action, payload, digest):
         with self.store.transaction(write=True) as c:
             token = None
+            extra = {}
             if action == 'register':
                 if payload.keys() - {'login', 'password', 'name', 'ref', 'consent', 'terms', 'rules'}:
                     raise Problem('Регистрация содержит неизвестные поля.')
@@ -235,7 +236,7 @@ class Application(ThreadingHTTPServer):
                     c.execute('UPDATE demo_activity SET seen=? WHERE s=?', (timestamp(), actor.workspace))
                 if action in ADMIN_ACTIONS:
                     actor.require('admin')
-                    ADMIN_ACTIONS[action](c, actor, payload)
+                    extra = ADMIN_ACTIONS[action](c, actor, payload) or {}
                 elif action in ACTIONS:
                     ACTIONS[action](c, actor, payload)
                     if actor.demo and action in ('role', 'demo-next'):
@@ -243,7 +244,7 @@ class Application(ThreadingHTTPServer):
                                   (actor.role, actor.guest, digest))
                 elif action == 'scan':
                     return {'guest': card_guest(c, actor, payload.get('card'))}, None
-            return dashboard(c, actor), token
+            return {**dashboard(c, actor), **extra}, token
 
 
 class RateExceeded(Problem):

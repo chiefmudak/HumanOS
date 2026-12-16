@@ -38,6 +38,7 @@
         <div class="tabs auth-tabs" aria-label="Доступ к кабинету">
           <button type="button" data-do="auth-tab" data-view="login" aria-pressed="true">Вход</button>
           <button type="button" data-do="auth-tab" data-view="register" aria-pressed="false">Регистрация</button>
+          <button type="button" data-do="auth-tab" data-view="recover" aria-pressed="false">Есть код сброса</button>
         </div>
         <h2 id="auth-title">Вход в кабинет</h2>
         <p class="quiet" id="auth-description">Войдите под своим логином посетителя или сотрудника.</p>
@@ -48,10 +49,14 @@
           <label>Логин
             <input name="login" required maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false">
           </label>
-          <label>Пароль
+          <label><span id="auth-password-label">Пароль</span>
             <input id="auth-password" name="password" required type="password" maxlength="128" autocomplete="current-password">
           </label>
           <button type="button" class="button secondary small password-toggle" id="password-toggle" aria-controls="auth-password" aria-pressed="false">Показать пароль</button>
+          <label id="recovery-field" hidden>Новый пароль
+            <input id="recovery-password" name="new_password" type="password" minlength="12"
+              maxlength="128" autocomplete="new-password" disabled>
+          </label>
           <div id="registration-fields" hidden>
             <label>Код приглашения <span class="quiet">(если есть)</span>
               <input id="invite" name="ref" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="6 символов"

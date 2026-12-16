@@ -289,7 +289,7 @@ class Flows:
         self.accept(self.admin, 'adjust', {'guest': guest, 'amount': 50, 'reason': 'Тест сброса', 'key': unique()})
         before = self.accept(visitor, 'state')
         replacement = secrets.token_urlsafe(24)
-        request = {'guest': guest, 'password': replacement}
+        request = {'guest': guest}
         self.assertEqual(self.staff.post('member-reset-password', request)[0], 403)
         self.assertEqual(visitor.post('member-reset-password', request)[0], 403)
         demo = Client(self.server)
@@ -298,10 +298,21 @@ class Flows:
         self.assertEqual(demo.post('member-reset-password', request)[0], 403)
         admin = self.accept(self.admin, 'member-reset-password', request)
         self.assertTrue(any(event['action'] == 'Сброс пароля посетителя' for event in admin['audit']))
-        self.assertNotIn(replacement, json.dumps(admin))
+        code = admin['recovery_code']
+        self.assertNotIn(code, json.dumps(admin['audit']))
+        self.assertNotIn('recovery_code', self.accept(self.admin, 'state'))
         self.assertEqual(visitor.post('state')[0], 401)
         self.assertEqual(visitor.post('login', {'login': registration['login'], 'password': PASSWORD})[0], 401)
-        after = self.accept(visitor, 'login', {'login': registration['login'], 'password': replacement})
+        recovery = {'login': registration['login'], 'password': code}
+        from loyalty import timestamp
+        expires = timestamp() + 1801
+        with patch('loyalty.timestamp', return_value=expires):
+            self.assertEqual(visitor.post('login', {**recovery, 'new_password': replacement})[0], 401)
+        self.assertEqual(visitor.post('login', recovery)[0], 409)
+        self.assertEqual(visitor.post('state')[0], 401)
+        after = self.accept(visitor, 'login', {**recovery, 'new_password': replacement})
+        self.assertEqual(Client(self.server).post('login', {**recovery, 'new_password': replacement})[0], 401)
+        self.accept(Client(self.server), 'login', {'login': registration['login'], 'password': replacement})
         self.assertEqual(after['guests'], before['guests'])
         self.assertEqual(after['visits'], before['visits'])
         self.assertEqual(after['ledger'], before['ledger'])

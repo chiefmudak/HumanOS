@@ -179,18 +179,34 @@ def register(c, workspace, payload, *, requester=None):
     return guest
 
 
-def authenticate(c, login, password):
+def authenticate(c, login, password, new_password=None):
     operator = c.execute("""
         SELECT hash,role,enabled FROM operators WHERE login=?
     """, (login,)).fetchone()
     if operator:
-        if verify(password, operator['hash']) and operator['enabled'] and operator['role'] in ('staff', 'admin'):
+        if new_password is None and verify(password, operator['hash']) and operator['enabled'] and operator['role'] in ('staff', 'admin'):
             return Actor('club', operator['role'], login=login)
     else:
         account = c.execute("""
             SELECT guest,hash,enabled FROM accounts WHERE s='club' AND login=?
         """, (login,)).fetchone()
-        if verify(password, account['hash'] if account else '') and account['enabled']:
+        stored = account['hash'] if account else ''
+        recovery = stored and stored.startswith('reset:')
+        if recovery:
+            _, expires, code_hash = stored.split(':', 2)
+            if verify(password, code_hash) and account['enabled'] and int(expires) > timestamp():
+                if new_password is None:
+                    raise Problem('Откройте вкладку «Есть код сброса», чтобы задать новый пароль.', 409)
+                if (not isinstance(new_password, str) or not 12 <= len(new_password) <= 128
+                        or new_password == password):
+                    raise Problem('Придумайте новый пароль от 12 до 128 символов, отличный от кода сброса.')
+                try:
+                    replacement = password_hash(new_password)
+                except ValueError:
+                    raise Problem('Пароль содержит недопустимые символы.') from None
+                c.execute("UPDATE accounts SET hash=? WHERE s='club' AND login=?", (replacement, login))
+                return Actor('club', 'guest', account['guest'], login=login)
+        elif verify(password, stored) and account['enabled'] and new_password is None:
             return Actor('club', 'guest', account['guest'], login=login)
     raise Problem('Неверный логин или пароль.', 401)
 

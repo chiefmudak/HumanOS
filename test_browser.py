@@ -72,7 +72,7 @@ class BrowserTests(unittest.TestCase):
     def register(page, login, name):
         page.get_by_label('Вымышленное имя').fill(name)
         page.get_by_label('Логин').fill(login)
-        page.get_by_label('Пароль').fill(PASSWORD)
+        page.get_by_label('Пароль', exact=True).fill(PASSWORD)
         for label in ('Даю согласие', 'Принимаю пользовательское', 'Принимаю правила'):
             page.get_by_label(label, exact=False).check()
         page.get_by_role('button', name='Зарегистрироваться').click()
@@ -81,7 +81,7 @@ class BrowserTests(unittest.TestCase):
     @staticmethod
     def sign_in(page, login):
         page.get_by_label('Логин').fill(login)
-        page.get_by_label('Пароль').fill(PASSWORD)
+        page.get_by_label('Пароль', exact=True).fill(PASSWORD)
         page.get_by_role('button', name='Войти', exact=True).click()
 
     @staticmethod
@@ -201,7 +201,7 @@ class BrowserTests(unittest.TestCase):
                 expect(page.get_by_role('heading', name='Вход в кабинет')).to_be_visible()
                 expect(page.get_by_text('Спорт без', exact=False)).to_be_visible()
                 expect(page.get_by_label('Логин')).to_have_value('')
-                expect(page.get_by_label('Пароль')).to_have_value('')
+                expect(page.get_by_label('Пароль', exact=True)).to_have_value('')
                 self.assert_no_overflow(page)
                 self.assert_contrast(page.locator('.landing .copy p'))
                 self.assert_contrast(page.get_by_role('button', name='Попробовать демо'))
@@ -288,7 +288,7 @@ class BrowserTests(unittest.TestCase):
         expect(friend.get_by_label('Код приглашения', exact=False)).to_have_value(personal_code)
         expect(friend.get_by_text('Код подставлен из ссылки.')).to_be_visible()
         expect(friend.get_by_label('Логин')).to_have_value('')
-        expect(friend.get_by_label('Пароль')).to_have_value('')
+        expect(friend.get_by_label('Пароль', exact=True)).to_have_value('')
         self.register(friend, 'demo-' + unique(), 'Приглашённый')
         card = friend.get_by_alt_text('QR-код карты посетителя')
         text = card.evaluate("""async img => {
@@ -346,7 +346,7 @@ class BrowserTests(unittest.TestCase):
         self.assert_no_overflow(friend)
         friend.get_by_role('button', name='Выйти', exact=True).click()
         expect(friend.get_by_label('Логин')).to_have_value('')
-        expect(friend.get_by_label('Пароль')).to_have_value('')
+        expect(friend.get_by_label('Пароль', exact=True)).to_have_value('')
         self.assertEqual(self.errors, [])
 
     def test_admin_correction_and_safe_announcement(self):

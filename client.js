@@ -165,6 +165,7 @@ async function api(action, payload = {}, {silent = false} = {}) {
       view.guest = 0;
       if (action === 'demo-reset' && $('guide-tools')) $('guide-tools').open = false;
       $('auth-password').value = '';
+      $('recovery-password').value = '';
     }
     if (action === 'demo-next') {
       view.guest = data.session.guest;
@@ -175,10 +176,12 @@ async function api(action, payload = {}, {silent = false} = {}) {
       view.guest = data.session.guest;
       view.memberTab = 'overview';
     }
+    const recoveryCode = data.recovery_code;
+    delete data.recovery_code;
     view.data = data;
     render();
     const messages = {
-      'member-reset-password': 'Пароль посетителя изменён. Прежние сеансы завершены.',
+      'member-reset-password': recoveryCode ? `Код сброса на 30 минут: ${recoveryCode}` : '',
       login: 'Вы вошли в кабинет.', register: 'Аккаунт создан. Карта и код приглашения готовы.',
       start: 'Визит активен. Время прихода сохранено.', finish: 'Визит завершён. Бонусы рассчитаны.',
       request: 'Заявка отправлена сотруднику.', pay: 'Оплата подтверждена.',
@@ -235,15 +238,23 @@ function authTab(mode) {
   setPasswordVisibility(false);
   view.auth = mode;
   const register = mode === 'register';
+  const recover = mode === 'recover';
+  $('auth-password-label').textContent = recover ? 'Код сброса' : 'Пароль';
+  $('auth-password').value = '';
+  $('recovery-field').hidden = !recover;
+  $('recovery-password').disabled = !recover;
+  $('recovery-password').required = recover;
+  $('recovery-password').value = '';
   $('name-field').hidden = !register;
   $('registration-fields').hidden = !register;
   for (const id of ['auth-name', 'auth-consent', 'auth-terms', 'auth-rules']) $(id).required = register;
   $('auth-password').minLength = register ? 10 : 1;
-  $('auth-password').autocomplete = register ? 'new-password' : 'current-password';
-  $('auth-title').textContent = register ? 'Создайте аккаунт' : 'Вход в кабинет';
-  $('auth-submit').textContent = register ? 'Зарегистрироваться' : 'Войти';
+  $('auth-password').autocomplete = register ? 'new-password' : recover ? 'off' : 'current-password';
+  $('auth-title').textContent = register ? 'Создайте аккаунт' : recover ? 'Восстановление доступа' : 'Вход в кабинет';
+  $('auth-submit').textContent = register ? 'Зарегистрироваться' : recover ? 'Сохранить пароль и войти' : 'Войти';
   $('auth-description').textContent = register ? 'Укажите вымышленное имя и придумайте логин с demo-.' :
-    'Войдите под своим логином посетителя или сотрудника.';
+    recover ? 'Введите логин, код от администратора и придумайте новый пароль.' :
+      'Войдите под своим логином посетителя или сотрудника.';
   document.querySelectorAll('[data-do="auth-tab"]').forEach(tab => tab.setAttribute('aria-pressed', tab.dataset.view === mode));
   notify('');
 }
@@ -674,7 +685,7 @@ document.addEventListener('submit', async event => {
   const payload = Object.fromEntries(new FormData(form));
   if (form.id === 'auth-form') {
     for (const field of ['consent', 'terms', 'rules']) payload[field] = Boolean(payload[field]);
-    const success = await api(view.auth, payload);
+    const success = await api(view.auth === 'recover' ? 'login' : view.auth, payload);
     if (success && location.search) history.replaceState(null, '', '/');
   } else if (form.id === 'scan-form') {
     await api('scan', payload);
@@ -683,8 +694,7 @@ document.addEventListener('submit', async event => {
     payload.key = operationKey(form, payload);
     await api('request', payload);
   } else if (action === 'member-reset-password') {
-    form.elements.password.value = '';
-    if (await confirmAction('Сменить пароль посетителя?', 'Посетитель выйдет из аккаунта на всех устройствах.')) {
+    if (await confirmAction('Создать код сброса?', 'Прежний пароль и сеансы посетителя перестанут действовать.')) {
       await api(action, payload);
     }
   } else if (action === 'adjust') {

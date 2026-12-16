@@ -139,14 +139,9 @@ def set_member(c, actor, p):
 def reset_member_password(c, actor, p):
     if actor.demo:
         raise Problem('Сброс пароля недоступен в демо.', 403)
-    password = p.get('password')
-    if not isinstance(password, str) or not 12 <= len(password) <= 128:
-        raise Problem('Новый пароль должен содержать от 12 до 128 символов.')
     guest = member(c, actor.workspace, p.get('guest'))['id']
-    try:
-        hashed = password_hash(password)
-    except ValueError:
-        raise Problem('Пароль содержит недопустимые символы.') from None
+    code = secrets.token_urlsafe(18)
+    hashed = f'reset:{timestamp() + 1800}:{password_hash(code)}'
     changed = c.execute('UPDATE accounts SET hash=? WHERE s=? AND guest=?', (hashed, actor.workspace, guest))
     if not changed.rowcount:
         raise Problem('У посетителя нет учётной записи.', 404)
@@ -154,7 +149,8 @@ def reset_member_password(c, actor, p):
         raise Problem('У посетителя несколько учётных записей. Смена пароля отменена.', 409)
     c.execute("UPDATE auth_tokens SET expires=0 WHERE workspace=? AND role='guest' AND guest=?",
               (actor.workspace, guest))
-    audit(c, actor, 'Сброс пароля посетителя', guest, 'Прежние сеансы завершены')
+    audit(c, actor, 'Сброс пароля посетителя', guest, 'Создан одноразовый код. Прежние сеансы завершены')
+    return {'recovery_code': code}
 
 
 def add_staff(c, actor, p):
