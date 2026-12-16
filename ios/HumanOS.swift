@@ -17,6 +17,7 @@ struct HumanOSView: View {
         ZStack {
             HumanOSWebView(loading: $loading, failed: $failed)
                 .id(retry)
+                .ignoresSafeArea(.container, edges: .all)
             if failed {
                 VStack(spacing: 16) {
                     Text("Не удалось открыть HumanOS").font(.headline)
@@ -49,13 +50,36 @@ struct HumanOSWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.userContentController.addUserScript(WKUserScript(
+            source: Self.fullScreenLayout,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
         let browser = WKWebView(frame: .zero, configuration: config)
+        browser.scrollView.contentInsetAdjustmentBehavior = .never
         browser.navigationDelegate = context.coordinator
         browser.uiDelegate = context.coordinator
         browser.allowsBackForwardNavigationGestures = true
         browser.load(URLRequest(url: Self.home))
         return browser
     }
+
+    private static let fullScreenLayout = """
+    document.addEventListener('DOMContentLoaded', () => {
+        const viewport = document.querySelector('meta[name="viewport"]');
+        if (viewport && !viewport.content.includes('viewport-fit=')) {
+            viewport.content += ', viewport-fit=cover';
+        }
+        const root = document.documentElement;
+        root.style.backgroundColor = 'var(--bg, Canvas)';
+        root.style.scrollPaddingTop = 'env(safe-area-inset-top)';
+        const body = document.body;
+        body.style.paddingTop = 'env(safe-area-inset-top)';
+        body.style.paddingRight = 'env(safe-area-inset-right)';
+        body.style.paddingBottom = 'env(safe-area-inset-bottom)';
+        body.style.paddingLeft = 'env(safe-area-inset-left)';
+    }, { once: true });
+    """
 
     func updateUIView(_ browser: WKWebView, context: Context) {
         context.coordinator.view = self
