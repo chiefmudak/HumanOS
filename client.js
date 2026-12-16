@@ -181,7 +181,7 @@ async function api(action, payload = {}, {silent = false} = {}) {
     view.data = data;
     render();
     const messages = {
-      'member-reset-password': recoveryCode ? `Код сброса на 30 минут: ${recoveryCode}` : '',
+      'member-reset-password': 'Код сброса создан.',
       login: 'Вы вошли в кабинет.', register: 'Аккаунт создан. Карта и код приглашения готовы.',
       start: 'Визит активен. Время прихода сохранено.', finish: 'Визит завершён. Бонусы рассчитаны.',
       request: 'Заявка отправлена сотруднику.', pay: 'Оплата подтверждена.',
@@ -191,6 +191,7 @@ async function api(action, payload = {}, {silent = false} = {}) {
     if (reward) notify(reward, 'reward');
     else notify(silent || ['demo-next', 'demo', 'role'].includes(action) ? '' : messages[action] || 'Изменения сохранены.',
       'success');
+    if (recoveryCode) showRecoveryCode(recoveryCode);
     if (action === 'demo-next') {
       if (data.demo.step === demoSteps.length) {
         const title = document.querySelector('#view h1');
@@ -226,20 +227,28 @@ function openEntry() {
   $('top-note').textContent = 'ДС «Янтарный» · конкурсный стенд';
 }
 
+function passwordToggleField() {
+  return $(view.auth === 'recover' ? 'recovery-password' : 'auth-password');
+}
+
 function setPasswordVisibility(visible) {
-  $('auth-password').type = visible ? 'text' : 'password';
+  const field = passwordToggleField();
+  field.type = visible ? 'text' : 'password';
+  $('password-toggle').setAttribute('aria-controls', field.id);
   $('password-toggle').textContent = visible ? 'Скрыть пароль' : 'Показать пароль';
   $('password-toggle').setAttribute('aria-pressed', visible);
 }
 
-$('password-toggle').addEventListener('click', () => setPasswordVisibility($('auth-password').type === 'password'));
+$('password-toggle').addEventListener('click', () => setPasswordVisibility(passwordToggleField().type === 'password'));
 
 function authTab(mode) {
-  setPasswordVisibility(false);
   view.auth = mode;
+  setPasswordVisibility(false);
   const register = mode === 'register';
   const recover = mode === 'recover';
   $('auth-password-label').textContent = recover ? 'Код сброса' : 'Пароль';
+  $('auth-password').type = recover ? 'text' : 'password';
+  $('recovery-password').type = 'password';
   $('auth-password').value = '';
   $('recovery-field').hidden = !recover;
   $('recovery-password').disabled = !recover;
@@ -249,7 +258,7 @@ function authTab(mode) {
   $('registration-fields').hidden = !register;
   for (const id of ['auth-name', 'auth-consent', 'auth-terms', 'auth-rules']) $(id).required = register;
   $('auth-password').minLength = register ? 10 : 1;
-  $('auth-password').autocomplete = register ? 'new-password' : recover ? 'off' : 'current-password';
+  $('auth-password').autocomplete = register ? 'new-password' : recover ? 'one-time-code' : 'current-password';
   $('auth-title').textContent = register ? 'Создайте аккаунт' : recover ? 'Восстановление доступа' : 'Вход в кабинет';
   $('auth-submit').textContent = register ? 'Зарегистрироваться' : recover ? 'Сохранить пароль и войти' : 'Войти';
   $('auth-description').textContent = register ? 'Укажите вымышленное имя и придумайте логин с demo-.' :
@@ -580,6 +589,31 @@ confirmation.innerHTML = `<form method="dialog" class="stack">
   <div class="actions"><button type="submit" class="button secondary" value="cancel" autofocus>Отмена</button>
     <button type="submit" class="button primary" value="accept">Подтвердить</button></div></form>`;
 document.body.append(confirmation);
+
+function showRecoveryCode(code) {
+  $('recovery-code').textContent = code;
+  $('recovery-copy-status').textContent = '';
+  $('recovery-dialog').showModal();
+}
+
+$('recovery-copy').addEventListener('click', async () => {
+  const output = $('recovery-code');
+  try {
+    await navigator.clipboard.writeText(output.textContent);
+    $('recovery-copy-status').textContent = 'Код скопирован.';
+  } catch {
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(output);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    $('recovery-copy-status').textContent = 'Код выделен. Скопируйте его вручную.';
+  }
+});
+$('recovery-dialog').addEventListener('close', () => {
+  $('recovery-code').textContent = '';
+  $('recovery-copy-status').textContent = '';
+});
 
 function confirmAction(title, detail) {
   $('confirm-title').textContent = title;

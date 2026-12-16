@@ -187,6 +187,18 @@ meter.debit::-webkit-meter-optimum-value { background: var(--red); }
 meter.debit::-moz-meter-bar { background: var(--red); }
 .conversion meter { margin-top: 10px; }
 dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); width: min(540px, calc(100% - 24px)); }
+#recovery-code {
+  display: block;
+  padding: 12px;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+#recovery-copy-status:empty { display: none; }
 dialog::backdrop { background: #070808bc; }
 dialog video { width: 100%; background: black; border-radius: 8px; }
 #scan-form { display: grid; gap: 10px; margin-top: 14px; }

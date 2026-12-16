@@ -50,13 +50,14 @@
             <input name="login" required maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false">
           </label>
           <label><span id="auth-password-label">Пароль</span>
-            <input id="auth-password" name="password" required type="password" maxlength="128" autocomplete="current-password">
+            <input id="auth-password" name="password" required type="password" maxlength="128"
+              autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
           </label>
-          <button type="button" class="button secondary small password-toggle" id="password-toggle" aria-controls="auth-password" aria-pressed="false">Показать пароль</button>
           <label id="recovery-field" hidden>Новый пароль
             <input id="recovery-password" name="new_password" type="password" minlength="12"
               maxlength="128" autocomplete="new-password" disabled>
           </label>
+          <button type="button" class="button secondary small password-toggle" id="password-toggle" aria-controls="auth-password" aria-pressed="false">Показать пароль</button>
           <div id="registration-fields" hidden>
             <label>Код приглашения <span class="quiet">(если есть)</span>
               <input id="invite" name="ref" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="6 символов"
@@ -89,6 +90,19 @@
       <a href="/rules">Правила</a><a href="/cookies">Файлы cookie</a>
     </nav>
   </footer>
+
+  <dialog id="recovery-dialog" aria-labelledby="recovery-title">
+    <form method="dialog" class="stack">
+      <h2 id="recovery-title">Код сброса пароля</h2>
+      <p>Передайте код посетителю. Он действует 30 минут и используется один раз.</p>
+      <code id="recovery-code"></code>
+      <div class="actions">
+        <button type="button" id="recovery-copy" class="button primary">Скопировать</button>
+        <button class="button secondary" type="submit">Закрыть</button>
+      </div>
+      <p id="recovery-copy-status" role="status" aria-live="polite"></p>
+    </form>
+  </dialog>
 
   <dialog id="scanner" aria-labelledby="scanner-title">
     <div class="section-head"><h2 id="scanner-title">Карта посетителя</h2><button class="button secondary small" data-do="close-scan">Закрыть</button></div>
