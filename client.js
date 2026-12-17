@@ -744,7 +744,9 @@ document.addEventListener('submit', async event => {
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const invite = new URLSearchParams(location.search).get('ref')?.trim();
+  const params = new URLSearchParams(location.search);
+  const target = params.get('open');
+  const invite = params.get('ref')?.trim();
   if (invite && /^[0-9A-Za-z]{6}$/.test(invite)) {
     openEntry();
     authTab('register');
@@ -754,8 +756,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
   notify('Загружаем HumanOS…');
-  if (!await api('state', {}, {silent: true})) {
+  const state = await api('state', {}, {silent: true});
+  if (!state) {
     openEntry();
     notify('');
+  }
+  if (target === 'demo') {
+    // Remove the entry intent so reopening or refreshing preserves the demo's progress.
+    params.delete('open');
+    const query = params.toString();
+    history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+    if (!state || (!state.session.demo && await confirmAction('Открыть демо?', 'Текущий сеанс кабинета завершится.'))) {
+      await api('demo');
+    }
+  } else if (target === 'cabinet' && !state) {
+    $('auth-panel').scrollIntoView({block: 'start'});
+    $('auth-form').elements.login.focus({preventScroll: true});
   }
 });
